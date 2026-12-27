@@ -1,7 +1,11 @@
 <?php
 
 use App\Http\Controllers\AccountRestrictedController;
+use App\Http\Controllers\Advertise\CampaignController;
+use App\Http\Controllers\Advertise\SubmissionReviewController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Earn\MySubmissionsController;
+use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Wallet\TransactionHistoryController;
@@ -43,6 +47,33 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
     Route::get('/dashboard', [DashboardController::class, 'show'])->name('dashboard');
 
     Route::get('/transactions', [TransactionHistoryController::class, 'show'])->name('transactions.index');
+
+    // Earn: the worker's task list, task pages and their own submissions.
+    Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
+    Route::get('/tasks/{campaign}', [TaskController::class, 'show'])->name('tasks.show');
+    Route::post('/tasks/{campaign}/submissions', [TaskController::class, 'submit'])
+        ->middleware('throttle:20,1')
+        ->name('tasks.submit');
+    Route::get('/submissions', [MySubmissionsController::class, 'index'])->name('submissions.index');
+
+    // Advertise: an advertiser's own campaigns and the submissions to review.
+    // Campaign and submission routes answer 404 for anyone but the owner.
+    Route::prefix('advertise')->name('advertise.')->group(function () {
+        Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
+        Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
+        Route::post('/campaigns', [CampaignController::class, 'store'])->middleware('throttle:20,1')->name('campaigns.store');
+        Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
+        Route::get('/campaigns/{campaign}/edit', [CampaignController::class, 'edit'])->name('campaigns.edit');
+        Route::patch('/campaigns/{campaign}', [CampaignController::class, 'update'])->name('campaigns.update');
+        Route::post('/campaigns/{campaign}/submit', [CampaignController::class, 'submit'])->name('campaigns.submit');
+        Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
+        Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
+        Route::post('/campaigns/{campaign}/finish', [CampaignController::class, 'finish'])->name('campaigns.finish');
+
+        Route::get('/reviews', [SubmissionReviewController::class, 'index'])->name('reviews.index');
+        Route::post('/submissions/{submission}/approve', [SubmissionReviewController::class, 'approve'])->name('submissions.approve');
+        Route::post('/submissions/{submission}/reject', [SubmissionReviewController::class, 'reject'])->name('submissions.reject');
+    });
 
     Route::get('/withdrawals', [WithdrawalController::class, 'index'])->name('withdrawals.index');
     Route::post('/withdrawals', [WithdrawalController::class, 'store'])

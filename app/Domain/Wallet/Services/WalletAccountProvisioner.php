@@ -43,12 +43,13 @@ final class WalletAccountProvisioner
     private const array USER_ACCOUNT_TYPES = [
         WalletAccountType::EarningAvailable,
         WalletAccountType::EarningHeld,
+        WalletAccountType::EarningPending,
         WalletAccountType::AdvertisingAvailable,
         WalletAccountType::AdvertisingReserved,
     ];
 
     /**
-     * Provision (or retrieve) the four accounts a user needs to
+     * Provision (or retrieve) the five accounts a user needs to
      * participate in earning and advertising, atomically, in its own
      * self-transacting call. The only entry point a caller without an
      * already-open transaction should use.
@@ -148,6 +149,7 @@ final class WalletAccountProvisioner
         return new UserWalletAccounts(
             earningAvailable: $accounts[WalletAccountType::EarningAvailable->value],
             earningHeld: $accounts[WalletAccountType::EarningHeld->value],
+            earningPending: $accounts[WalletAccountType::EarningPending->value],
             advertisingAvailable: $accounts[WalletAccountType::AdvertisingAvailable->value],
             advertisingReserved: $accounts[WalletAccountType::AdvertisingReserved->value],
             userId: $userId,

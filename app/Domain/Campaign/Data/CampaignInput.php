@@ -1,0 +1,31 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Campaign\Data;
+
+use App\Domain\Shared\Money\Money;
+use Illuminate\Support\Carbon;
+
+/**
+ * What an advertiser can set on a draft campaign. Built by the HTTP
+ * request from validated input; CampaignService re-checks the business
+ * rules (reward range, slot range, schedule, countries) itself.
+ */
+final readonly class CampaignInput
+{
+    /**
+     * @param  list<string>  $countryCodes  ISO alpha-2, upper case; empty means every open country
+     */
+    public function __construct(
+        public string $title,
+        public string $instructions,
+        public string $proofInstructions,
+        public ?string $taskUrl,
+        public Money $reward,
+        public int $slots,
+        public ?Carbon $startsAt,
+        public ?Carbon $endsAt,
+        public array $countryCodes,
+    ) {}
+}

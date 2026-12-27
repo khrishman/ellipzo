@@ -11,16 +11,17 @@ use App\Domain\Wallet\Exceptions\WalletAccountInvariantException;
 use App\Domain\Wallet\Models\WalletAccount;
 
 /**
- * The four wallet accounts a user needs to participate in earning and
+ * The five wallet accounts a user needs to participate in earning and
  * advertising. Constructing this DTO re-validates every invariant
  * WalletAccountProvisioner is already expected to guarantee, as a final
- * structural check independent of how the four accounts were resolved.
+ * structural check independent of how the five accounts were resolved.
  */
 final readonly class UserWalletAccounts
 {
     public function __construct(
         public WalletAccount $earningAvailable,
         public WalletAccount $earningHeld,
+        public WalletAccount $earningPending,
         public WalletAccount $advertisingAvailable,
         public WalletAccount $advertisingReserved,
         int $userId,
@@ -28,6 +29,7 @@ final readonly class UserWalletAccounts
         $expectedTypes = [
             'earningAvailable' => WalletAccountType::EarningAvailable,
             'earningHeld' => WalletAccountType::EarningHeld,
+            'earningPending' => WalletAccountType::EarningPending,
             'advertisingAvailable' => WalletAccountType::AdvertisingAvailable,
             'advertisingReserved' => WalletAccountType::AdvertisingReserved,
         ];
@@ -35,6 +37,7 @@ final readonly class UserWalletAccounts
         $accounts = [
             'earningAvailable' => $this->earningAvailable,
             'earningHeld' => $this->earningHeld,
+            'earningPending' => $this->earningPending,
             'advertisingAvailable' => $this->advertisingAvailable,
             'advertisingReserved' => $this->advertisingReserved,
         ];
@@ -73,7 +76,7 @@ final readonly class UserWalletAccounts
             $id = $account->getKey();
 
             if (in_array($id, $seenIds, true)) {
-                throw new WalletAccountInvariantException('The four wallet accounts must not share an account ID.');
+                throw new WalletAccountInvariantException('The five wallet accounts must not share an account ID.');
             }
 
             $seenIds[] = $id;

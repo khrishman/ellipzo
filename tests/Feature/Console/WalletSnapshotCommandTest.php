@@ -40,10 +40,10 @@ test('default mode snapshots every wallet account', function () {
 
     expect($exitCode)->toBe(0);
     expect($output)->toContain('Mode: all');
-    expect($output)->toContain('Inspected: 8');
-    expect($output)->toContain('Snapshotted: 8');
+    expect($output)->toContain('Inspected: 10');
+    expect($output)->toContain('Snapshotted: 10');
     expect($output)->toContain('Failed: 0');
-    expect(BalanceSnapshot::count())->toBe(8);
+    expect(BalanceSnapshot::count())->toBe(10);
 });
 
 test('--account filters to exactly one wallet account', function () {

@@ -33,7 +33,7 @@ function assertExactlyFourCorrectUserWalletAccounts(int $userId): void
 {
     $accounts = WalletAccount::where('user_id', $userId)->get();
 
-    expect($accounts)->toHaveCount(4);
+    expect($accounts)->toHaveCount(5);
 
     $types = $accounts->pluck('account_type')->map(fn (WalletAccountType $t) => $t->value)->sort()->values()->all();
     expect($types)->toBe([
@@ -41,6 +41,7 @@ function assertExactlyFourCorrectUserWalletAccounts(int $userId): void
         WalletAccountType::AdvertisingReserved->value,
         WalletAccountType::EarningAvailable->value,
         WalletAccountType::EarningHeld->value,
+        WalletAccountType::EarningPending->value,
     ]);
 
     foreach ($accounts as $account) {
@@ -49,7 +50,7 @@ function assertExactlyFourCorrectUserWalletAccounts(int $userId): void
     }
 }
 
-test('password registration provisions exactly the four user-scoped wallet accounts', function () {
+test('password registration provisions exactly the five user-scoped wallet accounts', function () {
     $this->post('/register', [
         'name' => 'Ada Lovelace',
         'email' => 'ada@example.com',
@@ -65,7 +66,7 @@ test('password registration provisions exactly the four user-scoped wallet accou
     expect(LedgerEntry::count())->toBe(0);
 });
 
-test('Google new-user completion provisions exactly the four user-scoped wallet accounts', function () {
+test('Google new-user completion provisions exactly the five user-scoped wallet accounts', function () {
     seedPendingGoogleIdentityForProvisioningTest();
 
     $this->post('/auth/google/complete', ['terms' => true]);

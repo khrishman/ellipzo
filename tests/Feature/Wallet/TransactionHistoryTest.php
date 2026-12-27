@@ -69,7 +69,7 @@ test('an active authenticated user reaches the page normally', function () {
 // Balances
 // ---------------------------------------------------------------------
 
-test('exactly the four user account balances are returned, derived from ledger entries and never balance_snapshots', function () {
+test('exactly the five user account balances are returned, derived from ledger entries and never balance_snapshots', function () {
     [$user, $accounts] = makeUserWithAccounts();
     $clearing = (new WalletAccountProvisioner)->providerClearingAccount('history-balance-clearing');
     $engine = new LedgerPostingEngine;
@@ -95,12 +95,13 @@ test('exactly the four user account balances are returned, derived from ledger e
             ->where('balances.earning_available.formatted', '0.700000')
             ->where('balances.earning_available.currency', 'USD')
             ->where('balances.earning_held.formatted', '0.000000')
+            ->where('balances.earning_pending.formatted', '0.000000')
             ->where('balances.advertising_available.formatted', '0.000000')
             ->where('balances.advertising_reserved.formatted', '0.000000'),
     );
 });
 
-test('an empty history returns four honest zero balances', function () {
+test('an empty history returns five honest zero balances', function () {
     [$user] = makeUserWithAccounts();
 
     $response = $this->actingAs($user)->get('/transactions');
@@ -109,11 +110,12 @@ test('an empty history returns four honest zero balances', function () {
         fn ($page) => $page
             ->where('balances.earning_available.formatted', '0.000000')
             ->where('balances.earning_held.formatted', '0.000000')
+            ->where('balances.earning_pending.formatted', '0.000000')
             ->where('balances.advertising_available.formatted', '0.000000')
             ->where('balances.advertising_reserved.formatted', '0.000000')
             ->where('transactions.data', [])
             ->where('availableTransactionTypes', [])
-            ->has('accountOptions', 4),
+            ->has('accountOptions', 5),
     );
 });
 

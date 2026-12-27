@@ -22,6 +22,7 @@ import TransactionHistory from './index';
 const ACCOUNT_OPTIONS = [
     { value: 'earning_available', label: 'Earning available' },
     { value: 'earning_held', label: 'Earning held' },
+    { value: 'earning_pending', label: 'Earning pending' },
     { value: 'advertising_available', label: 'Advertising available' },
     { value: 'advertising_reserved', label: 'Advertising reserved' },
 ];
@@ -32,6 +33,7 @@ const BASE_PROPS = {
     balances: {
         earning_available: { atomic: '700000', formatted: '0.700000', currency: 'USD' },
         earning_held: ZERO_BALANCE,
+        earning_pending: ZERO_BALANCE,
         advertising_available: ZERO_BALANCE,
         advertising_reserved: ZERO_BALANCE,
     },
@@ -56,8 +58,8 @@ describe('TransactionHistory balances', () => {
         expect(balances.getByText('Advertising available')).toBeInTheDocument();
         expect(balances.getByText('Advertising reserved')).toBeInTheDocument();
         expect(balances.getByText('0.700000')).toBeInTheDocument();
-        expect(balances.getAllByText('0.000000')).toHaveLength(3);
-        expect(balances.getAllByText('USD')).toHaveLength(4);
+        expect(balances.getAllByText('0.000000')).toHaveLength(4);
+        expect(balances.getAllByText('USD')).toHaveLength(5);
     });
 });
 
@@ -146,7 +148,7 @@ describe('TransactionHistory filters', () => {
         render(<TransactionHistory {...BASE_PROPS} />);
 
         const select = screen.getByLabelText('Account') as HTMLSelectElement;
-        expect(select.options).toHaveLength(5); // "All accounts" + 4
+        expect(select.options).toHaveLength(6); // "All accounts" + 5
     });
 
     it('hides the type filter entirely when the user has no real history', () => {

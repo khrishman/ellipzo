@@ -13,14 +13,14 @@ use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
-test('provisionUserAccounts creates all four accounts for a fresh user', function () {
+test('provisionUserAccounts creates all five accounts for a fresh user', function () {
     $user = User::factory()->create();
     $provisioner = new WalletAccountProvisioner;
 
     $accounts = $provisioner->provisionUserAccounts($user);
 
     expect($accounts)->toBeInstanceOf(UserWalletAccounts::class);
-    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(5);
     expect($accounts->earningAvailable->account_type)->toBe(WalletAccountType::EarningAvailable);
     expect($accounts->earningHeld->account_type)->toBe(WalletAccountType::EarningHeld);
     expect($accounts->advertisingAvailable->account_type)->toBe(WalletAccountType::AdvertisingAvailable);
@@ -38,7 +38,7 @@ test('repeated calls return identity-equal rows', function () {
     expect($second->earningHeld->id)->toBe($first->earningHeld->id);
     expect($second->advertisingAvailable->id)->toBe($first->advertisingAvailable->id);
     expect($second->advertisingReserved->id)->toBe($first->advertisingReserved->id);
-    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(5);
 });
 
 test('two different users receive two distinct, non-overlapping sets of accounts', function () {
@@ -50,8 +50,8 @@ test('two different users receive two distinct, non-overlapping sets of accounts
     $accountsB = $provisioner->provisionUserAccounts($userB);
 
     expect($accountsA->earningAvailable->id)->not->toBe($accountsB->earningAvailable->id);
-    expect(WalletAccount::where('user_id', $userA->id)->count())->toBe(4);
-    expect(WalletAccount::where('user_id', $userB->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $userA->id)->count())->toBe(5);
+    expect(WalletAccount::where('user_id', $userB->id)->count())->toBe(5);
 });
 
 test('platformFeeAccount is a genuine singleton across repeated calls', function () {
@@ -178,7 +178,7 @@ test('pre-existing valid partial state is reused, not recreated', function () {
     $accounts = $provisioner->provisionUserAccounts($user);
 
     expect($accounts->earningHeld->id)->toBe($preExisting->id);
-    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(5);
 });
 
 test('pre-existing invalid partial state (wrong scope key, same user_id) is detected before any insert', function () {
@@ -381,14 +381,14 @@ test('a forced collision on the last of four accounts rolls back every newly-ins
     expect(WalletAccount::where('user_id', $user->id)->count())->toBe(0);
 });
 
-test('provisionUserAccountsWithinTransaction creates all four accounts when called inside an active transaction', function () {
+test('provisionUserAccountsWithinTransaction creates all five accounts when called inside an active transaction', function () {
     $user = User::factory()->create();
     $provisioner = new WalletAccountProvisioner;
 
     $accounts = DB::transaction(fn () => $provisioner->provisionUserAccountsWithinTransaction($user));
 
     expect($accounts)->toBeInstanceOf(UserWalletAccounts::class);
-    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(5);
 });
 
 test('provisionUserAccountsWithinTransaction and provisionUserAccounts resolve the exact same rows for an already-provisioned user', function () {
@@ -402,7 +402,7 @@ test('provisionUserAccountsWithinTransaction and provisionUserAccounts resolve t
     expect($second->earningHeld->id)->toBe($first->earningHeld->id);
     expect($second->advertisingAvailable->id)->toBe($first->advertisingAvailable->id);
     expect($second->advertisingReserved->id)->toBe($first->advertisingReserved->id);
-    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(5);
 });
 
 test('WalletAccountProvisioner never uses create() or forceCreate() to construct a WalletAccount', function () {

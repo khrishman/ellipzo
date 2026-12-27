@@ -41,7 +41,7 @@ test('apply provisions only missing accounts and leaves already-complete users u
     expect($output)->toContain('Provisioned: 1');
     expect($output)->toContain('Failed: 0');
 
-    expect(WalletAccount::where('user_id', $needsProvisioning->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $needsProvisioning->id)->count())->toBe(5);
 
     // The already-complete user's own four accounts are byte-identical
     // (same IDs) after the run - never touched, let alone recreated.
@@ -63,7 +63,7 @@ test('re-running apply is idempotent', function () {
     $secondRunIds = WalletAccount::where('user_id', $user->id)->pluck('id')->sort()->values()->all();
 
     expect($secondRunIds)->toBe($firstRunIds);
-    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $user->id)->count())->toBe(5);
     expect($secondOutput)->toContain('Already complete: 1');
     expect($secondOutput)->toContain('Provisioned: 0');
 });
@@ -95,8 +95,8 @@ test('a corrupt or conflicting user fails without partial changes and does not a
     // The two valid users, processed before and after the corrupt one,
     // were still fully provisioned - one user's failure does not roll
     // back another user's already-committed transaction.
-    expect(WalletAccount::where('user_id', $goodUserBefore->id)->count())->toBe(4);
-    expect(WalletAccount::where('user_id', $goodUserAfter->id)->count())->toBe(4);
+    expect(WalletAccount::where('user_id', $goodUserBefore->id)->count())->toBe(5);
+    expect(WalletAccount::where('user_id', $goodUserAfter->id)->count())->toBe(5);
 
     // The corrupt user gained nothing beyond the one malformed row already
     // there - no partial repair, no silent overwrite.

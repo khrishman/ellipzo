@@ -17,7 +17,7 @@ use Spatie\Permission\PermissionRegistrar;
  * a permission this seeder does not know about, is never read, modified,
  * or deleted.
  *
- * Several permissions here (users.view, campaigns.moderate, and the rest
+ * Several permissions here (users.view, disputes.resolve, and the rest
  * of the "future-domain" block below) are seeded because Architecture.md
  * §9 and the admin navigation already reference them, but no controller
  * or middleware in this codebase checks them yet - they stay inert until
@@ -28,7 +28,7 @@ class RolePermissionSeeder extends Seeder
 {
     private const GUARD = 'web';
 
-    /** Permissions Task 9/10/2.5.1/2.8 and the withdrawal queue actually enforce. */
+    /** Permissions Task 9/10/2.5.1/2.8, campaigns and the withdrawal queue actually enforce. */
     private const ACTIVE_PERMISSIONS = [
         'admin.overview.view',
         'staff.view',
@@ -38,6 +38,8 @@ class RolePermissionSeeder extends Seeder
         'ledger.adjust',
         'ledger.view',
         'ledger.audit.view',
+        'campaigns.moderate',
+        'submissions.moderate',
         'withdrawals.review',
         'withdrawals.approve',
     ];
@@ -46,8 +48,6 @@ class RolePermissionSeeder extends Seeder
     private const FUTURE_PERMISSIONS = [
         'users.view',
         'users.limit',
-        'campaigns.moderate',
-        'submissions.moderate',
         'disputes.resolve',
         'deposits.review',
         'settings.manage',
