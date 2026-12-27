@@ -42,6 +42,15 @@ describe('AdminNav', () => {
         expect(screen.queryByRole('link', { name: /staff access/i })).not.toBeInTheDocument();
     });
 
+    it('renders the Deposits item only with deposits.review, linking to /admin/deposits', () => {
+        const { rerender } = render(<AdminNav permissions={['deposits.review']} />);
+
+        expect(screen.getByRole('link', { name: /deposits/i })).toHaveAttribute('href', '/admin/deposits');
+
+        rerender(<AdminNav permissions={['withdrawals.review']} />);
+        expect(screen.queryByRole('link', { name: /deposits/i })).not.toBeInTheDocument();
+    });
+
     it('marks the current route with aria-current="page"', () => {
         render(<AdminNav />);
 

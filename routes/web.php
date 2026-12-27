@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccountRestrictedController;
 use App\Http\Controllers\Advertise\CampaignController;
+use App\Http\Controllers\Advertise\DepositController;
 use App\Http\Controllers\Advertise\SubmissionReviewController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
@@ -69,6 +70,12 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
         Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
         Route::post('/campaigns/{campaign}/finish', [CampaignController::class, 'finish'])->name('campaigns.finish');
+
+        // Funds: add money by manual deposit (staff confirm it) and see
+        // deposit history. Deposit routes answer 404 for anyone but the owner.
+        Route::get('/funds', [DepositController::class, 'index'])->name('funds.index');
+        Route::post('/funds/deposits', [DepositController::class, 'store'])->middleware('throttle:10,1')->name('funds.store');
+        Route::post('/funds/deposits/{deposit}/cancel', [DepositController::class, 'cancel'])->middleware('throttle:10,1')->name('funds.cancel');
 
         Route::get('/reviews', [SubmissionReviewController::class, 'index'])->name('reviews.index');
         Route::post('/submissions/{submission}/approve', [SubmissionReviewController::class, 'approve'])->name('submissions.approve');

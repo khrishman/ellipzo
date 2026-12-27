@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminLedgerController;
 use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\CampaignModerationController;
+use App\Http\Controllers\Admin\DepositQueueController;
 use App\Http\Controllers\Admin\PayoutQueueController;
 use App\Http\Controllers\Admin\StaffAccessController;
 use App\Http\Controllers\Admin\SubmissionModerationController;
@@ -90,6 +91,28 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::post('/payouts/{withdrawal}/clear-review', [PayoutQueueController::class, 'clearReview'])
         ->middleware('permission:withdrawals.approve')
         ->name('payouts.clear-review');
+
+    // Deposit queue: deposits.review to see requests and open proof
+    // screenshots, deposits.approve to act; DepositService re-checks it.
+    Route::get('/deposits', [DepositQueueController::class, 'index'])
+        ->middleware('permission:deposits.review')
+        ->name('deposits.index');
+
+    Route::get('/deposits/{deposit}/proof', [DepositQueueController::class, 'proof'])
+        ->middleware('permission:deposits.review')
+        ->name('deposits.proof');
+
+    Route::post('/deposits/{deposit}/claim', [DepositQueueController::class, 'claim'])
+        ->middleware('permission:deposits.approve')
+        ->name('deposits.claim');
+
+    Route::post('/deposits/{deposit}/approve', [DepositQueueController::class, 'approve'])
+        ->middleware('permission:deposits.approve')
+        ->name('deposits.approve');
+
+    Route::post('/deposits/{deposit}/reject', [DepositQueueController::class, 'reject'])
+        ->middleware('permission:deposits.approve')
+        ->name('deposits.reject');
 
     Route::post('/staff-access', [StaffAccessController::class, 'store'])
         ->middleware(['permission:staff.manage', 'throttle:staff-role-changes'])
