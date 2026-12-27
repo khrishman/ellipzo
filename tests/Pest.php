@@ -6,6 +6,7 @@ use Tests\Feature\Domain\Wallet\Concerns\BuildsLedgerPostingFixtures;
 use Tests\Feature\Domain\Wallet\Concerns\BuildsReversalRequestFixtures;
 use Tests\Feature\Domain\Wallet\Concerns\InsertsRawLedgerRowsForTesting;
 use Tests\Feature\Domain\Wallet\Concerns\IsolatesModelEventListenersForTesting;
+use Tests\Feature\Wallet\Concerns\BuildsWithdrawalFixtures;
 use Tests\TestCase;
 
 uses(TestCase::class, RefreshDatabase::class)->in('Feature');
@@ -27,10 +28,12 @@ uses(
     BuildsLedgerPostingFixtures::class,
     BuildsReversalRequestFixtures::class,
     BuildsAdministrativeAdjustmentFixtures::class,
+    BuildsWithdrawalFixtures::class,
 )->in('Feature/Wallet');
 uses(
     InsertsRawLedgerRowsForTesting::class,
     BuildsLedgerPostingFixtures::class,
     BuildsReversalRequestFixtures::class,
     BuildsAdministrativeAdjustmentFixtures::class,
+    BuildsWithdrawalFixtures::class,
 )->in('Feature/Admin');

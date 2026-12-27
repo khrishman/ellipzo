@@ -28,7 +28,7 @@ class RolePermissionSeeder extends Seeder
 {
     private const GUARD = 'web';
 
-    /** Permissions Task 9/10/2.5.1/2.8 actually enforce. */
+    /** Permissions Task 9/10/2.5.1/2.8 and the withdrawal queue actually enforce. */
     private const ACTIVE_PERMISSIONS = [
         'admin.overview.view',
         'staff.view',
@@ -38,6 +38,8 @@ class RolePermissionSeeder extends Seeder
         'ledger.adjust',
         'ledger.view',
         'ledger.audit.view',
+        'withdrawals.review',
+        'withdrawals.approve',
     ];
 
     /** Referenced by prd.md/Architecture.md/admin-nav.tsx; not yet enforced anywhere. */
@@ -48,8 +50,6 @@ class RolePermissionSeeder extends Seeder
         'submissions.moderate',
         'disputes.resolve',
         'deposits.review',
-        'withdrawals.review',
-        'withdrawals.approve',
         'settings.manage',
         'support.view',
     ];
