@@ -3,9 +3,10 @@
 use App\Domain\Campaign\Enums\CampaignErrorCode;
 use App\Domain\Campaign\Enums\CampaignStatus;
 use App\Domain\Campaign\Exceptions\CampaignException;
-use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Wallet\Enums\LedgerTransactionType;
 use App\Domain\Wallet\Models\LedgerTransaction;
+use App\Domain\Wallet\Models\WalletAccount;
+use App\Domain\Wallet\Services\WalletAccountProvisioner;
 use App\Models\AuditEvent;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -115,8 +116,8 @@ test('staff cannot approve their own campaign or without the moderate permission
     $staff->profile()->create(['date_of_birth' => now()->subYears(30)->toDateString(), 'country_code' => 'NP']);
     $this->openCountry('NP');
     $staff = $staff->fresh();
-    (new App\Domain\Wallet\Services\WalletAccountProvisioner)->provisionUserAccounts($staff);
-    $this->fundAccount(App\Domain\Wallet\Models\WalletAccount::query()->where('user_id', $staff->id)->where('account_type', 'advertising_available')->sole(), 50_000_000);
+    (new WalletAccountProvisioner)->provisionUserAccounts($staff);
+    $this->fundAccount(WalletAccount::query()->where('user_id', $staff->id)->where('account_type', 'advertising_available')->sole(), 50_000_000);
 
     $service = $this->campaignService();
     $own = $service->create($staff, $this->campaignInput());

@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Earn;
+
+use App\Domain\Campaign\Exceptions\CampaignException;
+use App\Domain\Campaign\Models\Campaign;
+use App\Domain\Campaign\Models\CampaignSubmission;
+use App\Domain\Campaign\Services\CampaignEligibility;
+use App\Domain\Campaign\Services\CampaignPresenter;
+use App\Domain\Campaign\Services\SubmissionService;
+use App\Domain\Campaign\Services\TaskQuery;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Campaign\SubmitTaskRequest;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
+
+/**
+ * The worker's task list, a task's page, and submitting proof. A task's
+ * page is only shown while that task is open to this user, or once they
+ * have submitted to it (so they can see what they sent).
+ */
+final class TaskController extends Controller
+{
+    public function __construct(
+        private readonly TaskQuery $tasks,
+        private readonly CampaignEligibility $eligibility,
+        private readonly SubmissionService $submissions,
+        private readonly CampaignPresenter $presenter,
+    ) {}
+
+    public function index(Request $request): Response
+    {
+        $user = $request->user();
+        $problem = $this->eligibility->workerProblem($user);
+
+        return Inertia::render('tasks/index', [
+            'blockedReason' => $problem?->message(),
+            'tasks' => $problem === null
+                ? $this->tasks->availableFor($user)->map(fn (Campaign $c): array => $this->presenter->task($c))->values()->all()
+                : [],
+        ]);
+    }
+
+    public function show(Request $request, Campaign $campaign): Response
+    {
+        $user = $request->user();
+
+        $submission = CampaignSubmission::query()
+            ->with('campaign:id,title')
+            ->where('campaign_id', $campaign->id)
+            ->where('worker_id', $user->id)
+            ->first();
+
+        $problem = $this->eligibility->workerProblem($user);
+        $available = $problem === null && $this->tasks->isAvailableFor($user, $campaign);
+
+        abort_unless($available || $submission !== null, 404);
+
+        return Inertia::render('tasks/show', [
+            'task' => $this->presenter->task($campaign, withInstructions: true),
+            'canSubmit' => $available,
+            'submission' => $submission !== null ? $this->presenter->workerSubmission($submission) : null,
+        ]);
+    }
+
+    public function submit(SubmitTaskRequest $request, Campaign $campaign): RedirectResponse
+    {
+        try {
+            $this->submissions->submit(
+                $request->user(),
+                $campaign,
+                $request->string('proof_text')->toString(),
+                $request->filled('proof_url') ? $request->string('proof_url')->toString() : null,
+            );
+        } catch (CampaignException $exception) {
+            return back()->withErrors(['task' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('tasks.show', $campaign)->with('status', 'submission-sent');
+    }
+}

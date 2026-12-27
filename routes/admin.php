@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\Admin\AdminLedgerController;
 use App\Http\Controllers\Admin\AdminOverviewController;
+use App\Http\Controllers\Admin\CampaignModerationController;
 use App\Http\Controllers\Admin\StaffAccessController;
+use App\Http\Controllers\Admin\SubmissionModerationController;
 use Illuminate\Support\Facades\Route;
 
 // Every route below requires a verified, authenticated, non-restricted
@@ -42,6 +44,32 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     // pair isn't reordered relative to each other because 'auth' (which
     // the throttle's own priority position already sits behind) is the
     // only priority-listed middleware ahead of it here.
+    // Campaign review: campaigns.moderate for every route, re-checked by
+    // CampaignService. Submission review: submissions.moderate, re-checked
+    // by SubmissionService.
+    Route::get('/campaigns', [CampaignModerationController::class, 'index'])
+        ->middleware('permission:campaigns.moderate')
+        ->name('campaigns.index');
+    Route::get('/campaigns/{campaign}', [CampaignModerationController::class, 'show'])
+        ->middleware('permission:campaigns.moderate')
+        ->name('campaigns.show');
+    Route::post('/campaigns/{campaign}/approve', [CampaignModerationController::class, 'approve'])
+        ->middleware('permission:campaigns.moderate')
+        ->name('campaigns.approve');
+    Route::post('/campaigns/{campaign}/reject', [CampaignModerationController::class, 'reject'])
+        ->middleware('permission:campaigns.moderate')
+        ->name('campaigns.reject');
+
+    Route::get('/submissions', [SubmissionModerationController::class, 'index'])
+        ->middleware('permission:submissions.moderate')
+        ->name('submissions.index');
+    Route::post('/submissions/{submission}/approve', [SubmissionModerationController::class, 'approve'])
+        ->middleware('permission:submissions.moderate')
+        ->name('submissions.approve');
+    Route::post('/submissions/{submission}/reject', [SubmissionModerationController::class, 'reject'])
+        ->middleware('permission:submissions.moderate')
+        ->name('submissions.reject');
+
     Route::post('/staff-access', [StaffAccessController::class, 'store'])
         ->middleware(['permission:staff.manage', 'throttle:staff-role-changes'])
         ->name('staff-access.store');

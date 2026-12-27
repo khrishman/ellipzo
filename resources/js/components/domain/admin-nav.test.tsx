@@ -65,17 +65,24 @@ describe('AdminNav', () => {
     });
 
     it('renders unimplemented sections as disabled, non-interactive items rather than links', () => {
-        render(<AdminNav permissions={['users.view', 'campaigns.moderate', 'audit.view']} />);
+        render(<AdminNav permissions={['users.view', 'disputes.resolve', 'audit.view']} />);
 
         const users = screen.getByText(/^users$/i);
         expect(users.closest('a')).toBeNull();
         expect(users.closest('[aria-disabled="true"]')).not.toBeNull();
 
-        const campaigns = screen.getByText(/^campaigns$/i);
-        expect(campaigns.closest('a')).toBeNull();
+        const disputes = screen.getByText(/^disputes$/i);
+        expect(disputes.closest('a')).toBeNull();
 
         // None of the unimplemented items are ever links, regardless of href.
         expect(screen.queryByRole('link', { name: /users/i })).not.toBeInTheDocument();
-        expect(screen.queryByRole('link', { name: /campaigns/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /disputes/i })).not.toBeInTheDocument();
+    });
+
+    it('renders Campaigns and Submissions as real links for moderators', () => {
+        render(<AdminNav permissions={['campaigns.moderate', 'submissions.moderate']} />);
+
+        expect(screen.getByRole('link', { name: /campaigns/i })).toHaveAttribute('href', '/admin/campaigns');
+        expect(screen.getByRole('link', { name: /submissions/i })).toHaveAttribute('href', '/admin/submissions');
     });
 });
