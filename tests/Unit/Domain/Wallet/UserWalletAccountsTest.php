@@ -35,12 +35,13 @@ function makeInMemoryWalletAccount(
     return $account;
 }
 
-test('a valid set of four accounts constructs successfully', function () {
+test('a valid set of five accounts constructs successfully', function () {
     $userId = 42;
 
     $dto = new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningAvailable),
         earningHeld: makeInMemoryWalletAccount('01BBBBBBBBBBBBBBBBBBBBBBBB', $userId, WalletAccountType::EarningHeld),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,
@@ -48,6 +49,7 @@ test('a valid set of four accounts constructs successfully', function () {
 
     expect($dto->earningAvailable->account_type)->toBe(WalletAccountType::EarningAvailable);
     expect($dto->earningHeld->account_type)->toBe(WalletAccountType::EarningHeld);
+    expect($dto->earningPending->account_type)->toBe(WalletAccountType::EarningPending);
     expect($dto->advertisingAvailable->account_type)->toBe(WalletAccountType::AdvertisingAvailable);
     expect($dto->advertisingReserved->account_type)->toBe(WalletAccountType::AdvertisingReserved);
 });
@@ -58,6 +60,7 @@ test('an unpersisted account is rejected', function () {
     expect(fn () => new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningAvailable, exists: false),
         earningHeld: makeInMemoryWalletAccount('01BBBBBBBBBBBBBBBBBBBBBBBB', $userId, WalletAccountType::EarningHeld),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,
@@ -70,6 +73,7 @@ test('an account belonging to a different user is rejected', function () {
     expect(fn () => new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', 999, WalletAccountType::EarningAvailable),
         earningHeld: makeInMemoryWalletAccount('01BBBBBBBBBBBBBBBBBBBBBBBB', $userId, WalletAccountType::EarningHeld),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,
@@ -82,6 +86,7 @@ test('a non-user-scoped account is rejected', function () {
     expect(fn () => new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningAvailable, scopeType: WalletAccountScopeType::Platform),
         earningHeld: makeInMemoryWalletAccount('01BBBBBBBBBBBBBBBBBBBBBBBB', $userId, WalletAccountType::EarningHeld),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,
@@ -94,6 +99,7 @@ test('a mismatched scope key is rejected', function () {
     expect(fn () => new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningAvailable, scopeKey: '999'),
         earningHeld: makeInMemoryWalletAccount('01BBBBBBBBBBBBBBBBBBBBBBBB', $userId, WalletAccountType::EarningHeld),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,
@@ -106,6 +112,7 @@ test('a wrong currency scale is rejected', function () {
     expect(fn () => new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningAvailable, scale: 8),
         earningHeld: makeInMemoryWalletAccount('01BBBBBBBBBBBBBBBBBBBBBBBB', $userId, WalletAccountType::EarningHeld),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,
@@ -118,6 +125,7 @@ test('an account in the wrong property position is rejected', function () {
     expect(fn () => new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningHeld),
         earningHeld: makeInMemoryWalletAccount('01BBBBBBBBBBBBBBBBBBBBBBBB', $userId, WalletAccountType::EarningAvailable),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,
@@ -130,6 +138,7 @@ test('a duplicate account ID across two properties is rejected', function () {
     expect(fn () => new UserWalletAccounts(
         earningAvailable: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningAvailable),
         earningHeld: makeInMemoryWalletAccount('01AAAAAAAAAAAAAAAAAAAAAAAA', $userId, WalletAccountType::EarningHeld),
+        earningPending: makeInMemoryWalletAccount('01EEEEEEEEEEEEEEEEEEEEEEEE', $userId, WalletAccountType::EarningPending),
         advertisingAvailable: makeInMemoryWalletAccount('01CCCCCCCCCCCCCCCCCCCCCCCC', $userId, WalletAccountType::AdvertisingAvailable),
         advertisingReserved: makeInMemoryWalletAccount('01DDDDDDDDDDDDDDDDDDDDDDDD', $userId, WalletAccountType::AdvertisingReserved),
         userId: $userId,

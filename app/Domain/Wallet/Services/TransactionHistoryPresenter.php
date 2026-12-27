@@ -84,6 +84,7 @@ final class TransactionHistoryPresenter
         return [
             WalletAccountType::EarningAvailable->value => $this->presentBalance($accounts->earningAvailable),
             WalletAccountType::EarningHeld->value => $this->presentBalance($accounts->earningHeld),
+            WalletAccountType::EarningPending->value => $this->presentBalance($accounts->earningPending),
             WalletAccountType::AdvertisingAvailable->value => $this->presentBalance($accounts->advertisingAvailable),
             WalletAccountType::AdvertisingReserved->value => $this->presentBalance($accounts->advertisingReserved),
         ];
@@ -179,6 +180,7 @@ final class TransactionHistoryPresenter
         return [
             $accounts->earningAvailable->id => WalletAccountType::EarningAvailable,
             $accounts->earningHeld->id => WalletAccountType::EarningHeld,
+            $accounts->earningPending->id => WalletAccountType::EarningPending,
             $accounts->advertisingAvailable->id => WalletAccountType::AdvertisingAvailable,
             $accounts->advertisingReserved->id => WalletAccountType::AdvertisingReserved,
         ];

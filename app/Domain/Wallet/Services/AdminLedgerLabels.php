@@ -29,6 +29,7 @@ final class AdminLedgerLabels
         return match ($type) {
             WalletAccountType::EarningAvailable => 'Earning available',
             WalletAccountType::EarningHeld => 'Earning held',
+            WalletAccountType::EarningPending => 'Earning pending',
             WalletAccountType::AdvertisingAvailable => 'Advertising available',
             WalletAccountType::AdvertisingReserved => 'Advertising reserved',
             WalletAccountType::PlatformFee => 'Platform fee',
@@ -54,6 +55,7 @@ final class AdminLedgerLabels
             LedgerTransactionType::FundReservation => 'Funds reserved',
             LedgerTransactionType::FundRelease => 'Funds released',
             LedgerTransactionType::SubmissionSettlement => 'Task reward',
+            LedgerTransactionType::EarningMaturity => 'Task reward available',
             LedgerTransactionType::DepositCredit => 'Deposit',
             LedgerTransactionType::WithdrawalHold => 'Withdrawal (hold)',
             LedgerTransactionType::WithdrawalSettlement => 'Withdrawal',

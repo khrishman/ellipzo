@@ -24,8 +24,8 @@ test('an empty ledger returns an honest empty state', function () {
             ->where('transactions.data', [])
             ->where('transactions.nextCursor', null)
             ->where('transactions.previousCursor', null)
-            ->has('typeOptions', 9)
-            ->has('accountTypeOptions', 7),
+            ->has('typeOptions', 10)
+            ->has('accountTypeOptions', 8),
     );
 });
 

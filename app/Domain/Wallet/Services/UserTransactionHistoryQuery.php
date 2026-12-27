@@ -27,10 +27,10 @@ use Illuminate\Pagination\CursorPaginator;
  * (this class's own resolveUserAccounts(), never WalletAccountProvisioner -
  * that class attempts an insert on every call, even when every account
  * already exists, which would make this "read-only" page issue a write
- * statement) and every query is scoped to exactly those four account IDs.
+ * statement) and every query is scoped to exactly those five account IDs.
  * A counterparty's entry (a platform or provider account's own leg of the
  * same transaction) is never fetched into PHP at all - the eager-loaded
- * `entries` relation is itself constrained to the same four IDs, not
+ * `entries` relation is itself constrained to the same five IDs, not
  * merely filtered after the fact.
  */
 final class UserTransactionHistoryQuery
@@ -56,6 +56,7 @@ final class UserTransactionHistoryQuery
         return new UserWalletAccounts(
             earningAvailable: $accounts[WalletAccountType::EarningAvailable->value],
             earningHeld: $accounts[WalletAccountType::EarningHeld->value],
+            earningPending: $accounts[WalletAccountType::EarningPending->value],
             advertisingAvailable: $accounts[WalletAccountType::AdvertisingAvailable->value],
             advertisingReserved: $accounts[WalletAccountType::AdvertisingReserved->value],
             userId: $user->id,
@@ -140,6 +141,7 @@ final class UserTransactionHistoryQuery
         return [
             $accounts->earningAvailable->id,
             $accounts->earningHeld->id,
+            $accounts->earningPending->id,
             $accounts->advertisingAvailable->id,
             $accounts->advertisingReserved->id,
         ];
@@ -150,6 +152,7 @@ final class UserTransactionHistoryQuery
         return match ($type) {
             WalletAccountType::EarningAvailable => $accounts->earningAvailable->id,
             WalletAccountType::EarningHeld => $accounts->earningHeld->id,
+            WalletAccountType::EarningPending => $accounts->earningPending->id,
             WalletAccountType::AdvertisingAvailable => $accounts->advertisingAvailable->id,
             WalletAccountType::AdvertisingReserved => $accounts->advertisingReserved->id,
             default => throw new LedgerInvariantViolationException('Unsupported transaction-history account filter type.'),

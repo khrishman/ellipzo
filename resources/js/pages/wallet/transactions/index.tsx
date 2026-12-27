@@ -12,7 +12,7 @@ interface MoneyAmount {
     currency: string;
 }
 
-type UserAccountType = 'earning_available' | 'earning_held' | 'advertising_available' | 'advertising_reserved';
+type UserAccountType = 'earning_available' | 'earning_held' | 'earning_pending' | 'advertising_available' | 'advertising_reserved';
 
 interface Option {
     value: string;
@@ -134,7 +134,7 @@ export default function TransactionHistory({ balances, transactions, filters, ac
                     </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 lg:grid-cols-4" role="group" aria-label="Account balances">
+                <div className="grid grid-cols-2 gap-4 lg:grid-cols-5" role="group" aria-label="Account balances">
                     {accountOptions.map((option) => {
                         const balance = balances[option.value as UserAccountType];
 

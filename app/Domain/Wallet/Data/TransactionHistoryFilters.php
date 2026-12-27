@@ -35,6 +35,7 @@ final readonly class TransactionHistoryFilters
         return [
             WalletAccountType::EarningAvailable,
             WalletAccountType::EarningHeld,
+            WalletAccountType::EarningPending,
             WalletAccountType::AdvertisingAvailable,
             WalletAccountType::AdvertisingReserved,
         ];

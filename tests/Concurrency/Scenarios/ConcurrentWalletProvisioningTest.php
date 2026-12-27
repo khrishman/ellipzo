@@ -25,7 +25,7 @@ afterEach(function (): void {
     expect($remaining)->toBe([], 'Scenario A left owned rows behind after cleanup: '.implode(', ', $remaining));
 });
 
-test('two workers provisioning the same new user concurrently converge on exactly one canonical four-account set', function (): void {
+test('two workers provisioning the same new user concurrently converge on exactly one canonical five-account set', function (): void {
     $namespace = $this->concurrencyNamespace;
 
     $user = User::factory()->create([
@@ -76,7 +76,7 @@ test('two workers provisioning the same new user concurrently converge on exactl
 
     // Independently re-derived from the database, not from the workers' own claims.
     $accounts = DB::connection('mysql_concurrency')->table('wallet_accounts')->where('user_id', $user->id)->get();
-    expect($accounts)->toHaveCount(4);
+    expect($accounts)->toHaveCount(5);
     expect($accounts->pluck('account_type')->sort()->values()->all())->toBe(
         collect([
             WalletAccountType::EarningAvailable->value,
@@ -85,7 +85,7 @@ test('two workers provisioning the same new user concurrently converge on exactl
             WalletAccountType::AdvertisingReserved->value,
         ])->sort()->values()->all(),
     );
-    expect($accounts->pluck('id')->unique())->toHaveCount(4);
+    expect($accounts->pluck('id')->unique())->toHaveCount(5);
 
     // No partial account set, and no ledger row of any kind was created.
     $walletAccountsAfter = DB::connection('mysql_concurrency')->table('wallet_accounts')->count();

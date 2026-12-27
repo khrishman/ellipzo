@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Provisions the four user-scoped wallet accounts for any existing user
+ * Provisions the five user-scoped wallet accounts for any existing user
  * who is missing them - the explicit, operator-run repair path for users
  * created before wallet provisioning was wired into registration/Google
  * completion. Dry-run by default; --apply is required to write anything.
@@ -29,7 +29,7 @@ final class BackfillWalletAccountsCommand extends Command
     protected $signature = 'wallet:backfill-accounts
         {--apply : Actually provision missing wallet accounts. Without this flag, nothing is written.}';
 
-    protected $description = 'Provision the four user-scoped wallet accounts for existing users who are missing them.';
+    protected $description = 'Provision the five user-scoped wallet accounts for existing users who are missing them.';
 
     public function __construct(
         private readonly WalletAccountProvisioner $walletAccountProvisioner,
