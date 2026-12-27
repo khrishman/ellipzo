@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminLedgerController;
 use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\CampaignModerationController;
+use App\Http\Controllers\Admin\PayoutQueueController;
 use App\Http\Controllers\Admin\StaffAccessController;
 use App\Http\Controllers\Admin\SubmissionModerationController;
 use Illuminate\Support\Facades\Route;
@@ -69,6 +70,26 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::post('/submissions/{submission}/reject', [SubmissionModerationController::class, 'reject'])
         ->middleware('permission:submissions.moderate')
         ->name('submissions.reject');
+
+    Route::get('/payouts', [PayoutQueueController::class, 'index'])
+        ->middleware('permission:withdrawals.review')
+        ->name('payouts.index');
+
+    Route::post('/payouts/{withdrawal}/claim', [PayoutQueueController::class, 'claim'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.claim');
+
+    Route::post('/payouts/{withdrawal}/paid', [PayoutQueueController::class, 'markPaid'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.paid');
+
+    Route::post('/payouts/{withdrawal}/reject', [PayoutQueueController::class, 'reject'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.reject');
+
+    Route::post('/payouts/{withdrawal}/clear-review', [PayoutQueueController::class, 'clearReview'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.clear-review');
 
     Route::post('/staff-access', [StaffAccessController::class, 'store'])
         ->middleware(['permission:staff.manage', 'throttle:staff-role-changes'])

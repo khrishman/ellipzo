@@ -56,6 +56,7 @@ const sidebarGroups: NavGroup[] = [
     {
         items: [
             { label: 'Transactions', href: '/transactions', icon: Receipt },
+            { label: 'Withdrawals', href: '/withdrawals', icon: Wallet },
             { label: 'Referrals', href: '/referrals', icon: Users },
             { label: 'Support', href: '/support', icon: LifeBuoy },
         ],

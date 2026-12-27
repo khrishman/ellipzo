@@ -9,6 +9,7 @@ use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Wallet\TransactionHistoryController;
+use App\Http\Controllers\Wallet\WithdrawalController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -73,6 +74,14 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/submissions/{submission}/approve', [SubmissionReviewController::class, 'approve'])->name('submissions.approve');
         Route::post('/submissions/{submission}/reject', [SubmissionReviewController::class, 'reject'])->name('submissions.reject');
     });
+
+    Route::get('/withdrawals', [WithdrawalController::class, 'index'])->name('withdrawals.index');
+    Route::post('/withdrawals', [WithdrawalController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('withdrawals.store');
+    Route::post('/withdrawals/{withdrawal}/cancel', [WithdrawalController::class, 'cancel'])
+        ->middleware('throttle:10,1')
+        ->name('withdrawals.cancel');
 
     Route::get('/settings/profile', [ProfileController::class, 'edit'])->name('settings.profile.edit');
     Route::patch('/settings/profile', [ProfileController::class, 'update'])->name('settings.profile.update');

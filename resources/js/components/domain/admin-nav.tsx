@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
+    Banknote,
     FileBarChart,
     Gavel,
     LayoutDashboard,
@@ -23,6 +24,7 @@ const adminNavItems: NavItem[] = [
     { label: 'Overview', href: '/admin', icon: LayoutDashboard, requiredPermission: 'admin.overview.view' },
     { label: 'Staff Access', href: '/admin/staff-access', icon: ShieldCheck, requiredPermission: 'staff.view' },
     { label: 'Ledger', href: '/admin/ledger', icon: Receipt, requiredPermission: 'ledger.view' },
+    { label: 'Payouts', href: '/admin/payouts', icon: Banknote, requiredPermission: 'withdrawals.review' },
     { label: 'Users', href: '/admin/users', icon: Users, requiredPermission: 'users.view', implemented: false },
     { label: 'Campaigns', href: '/admin/campaigns', icon: Megaphone, requiredPermission: 'campaigns.moderate' },
     { label: 'Submissions', href: '/admin/submissions', icon: SquareCheck, requiredPermission: 'submissions.moderate' },
