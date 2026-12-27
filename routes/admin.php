@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminLedgerController;
 use App\Http\Controllers\Admin\AdminOverviewController;
+use App\Http\Controllers\Admin\PayoutQueueController;
 use App\Http\Controllers\Admin\StaffAccessController;
 use Illuminate\Support\Facades\Route;
 
@@ -42,6 +43,26 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     // pair isn't reordered relative to each other because 'auth' (which
     // the throttle's own priority position already sits behind) is the
     // only priority-listed middleware ahead of it here.
+    Route::get('/payouts', [PayoutQueueController::class, 'index'])
+        ->middleware('permission:withdrawals.review')
+        ->name('payouts.index');
+
+    Route::post('/payouts/{withdrawal}/claim', [PayoutQueueController::class, 'claim'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.claim');
+
+    Route::post('/payouts/{withdrawal}/paid', [PayoutQueueController::class, 'markPaid'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.paid');
+
+    Route::post('/payouts/{withdrawal}/reject', [PayoutQueueController::class, 'reject'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.reject');
+
+    Route::post('/payouts/{withdrawal}/clear-review', [PayoutQueueController::class, 'clearReview'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.clear-review');
+
     Route::post('/staff-access', [StaffAccessController::class, 'store'])
         ->middleware(['permission:staff.manage', 'throttle:staff-role-changes'])
         ->name('staff-access.store');
