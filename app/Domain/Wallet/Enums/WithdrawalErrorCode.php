@@ -30,6 +30,8 @@ enum WithdrawalErrorCode: string
     case SelfProcessing = 'self_processing';
     case ClaimedByAnother = 'claimed_by_another';
     case DuplicateReference = 'duplicate_reference';
+    case HeldForReview = 'held_for_review';
+    case NotHeldForReview = 'not_held_for_review';
 
     public function message(): string
     {
@@ -53,6 +55,8 @@ enum WithdrawalErrorCode: string
             self::SelfProcessing => 'Staff cannot process their own withdrawal.',
             self::ClaimedByAnother => 'Another staff member is already handling this withdrawal.',
             self::DuplicateReference => 'That transaction reference is already recorded for this payout method.',
+            self::HeldForReview => 'This withdrawal is held for review. Clear the hold or reject it before paying.',
+            self::NotHeldForReview => 'This withdrawal is not held for review.',
         };
     }
 }

@@ -76,6 +76,9 @@ final class WithdrawalPresenter
                 'claimedByViewer' => $w->claimed_by === $viewer->id,
                 'isViewersOwn' => $w->user_id === $viewer->id,
                 'processedBy' => $w->processor?->name,
+                'reviewReason' => $w->review_reason,
+                'heldForReview' => $w->isHeldForReview(),
+                'reviewClearedBy' => $w->review_cleared_at !== null ? $w->reviewClearer?->name : null,
                 'payoutAmount' => $w->payout_amount_minor !== null
                     ? number_format($w->payout_amount_minor / 100, 2, '.', '').' '.$w->payout_currency
                     : null,

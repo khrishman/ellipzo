@@ -59,6 +59,10 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
         ->middleware('permission:withdrawals.approve')
         ->name('payouts.reject');
 
+    Route::post('/payouts/{withdrawal}/clear-review', [PayoutQueueController::class, 'clearReview'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.clear-review');
+
     Route::post('/staff-access', [StaffAccessController::class, 'store'])
         ->middleware(['permission:staff.manage', 'throttle:staff-role-changes'])
         ->name('staff-access.store');

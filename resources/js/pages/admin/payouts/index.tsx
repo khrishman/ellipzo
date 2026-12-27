@@ -29,6 +29,9 @@ interface QueueItem {
     claimedByViewer: boolean;
     isViewersOwn: boolean;
     processedBy: string | null;
+    reviewReason: string | null;
+    heldForReview: boolean;
+    reviewClearedBy: string | null;
     reference: string | null;
     payoutAmount: string | null;
     rejectionReason: string | null;
@@ -138,9 +141,41 @@ function RejectForm({ item, onDone }: { item: QueueItem; onDone: () => void }) {
     );
 }
 
+function ClearReviewForm({ item, onDone }: { item: QueueItem; onDone: () => void }) {
+    const { data, setData, post, processing, errors } = useForm({ note: '' });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        post(`/admin/payouts/${item.id}/clear-review`, { preserveScroll: true, onSuccess: onDone });
+    }
+
+    return (
+        <form onSubmit={submit} className="mt-3 space-y-3 rounded-md border border-neutral-200 p-3">
+            <div>
+                <label htmlFor={`note-${item.id}`} className="text-label block text-neutral-700">
+                    Why it's fine to pay (kept in the audit log)
+                </label>
+                <input
+                    id={`note-${item.id}`}
+                    required
+                    minLength={5}
+                    maxLength={255}
+                    value={data.note}
+                    onChange={(e) => setData('note', e.target.value)}
+                    className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
+                />
+                {errors.note && <p className="text-body-sm mt-1.5 text-danger-text">{errors.note}</p>}
+            </div>
+            <Button type="submit" size="sm" isLoading={processing}>
+                Clear hold
+            </Button>
+        </form>
+    );
+}
+
 export default function PayoutQueue({ withdrawals, filter, filters, canProcess }: PayoutQueueProps) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
-    const [openForm, setOpenForm] = useState<{ id: string; kind: 'pay' | 'reject' } | null>(null);
+    const [openForm, setOpenForm] = useState<{ id: string; kind: 'pay' | 'reject' | 'clear' } | null>(null);
     const [claimingId, setClaimingId] = useState<string | null>(null);
 
     function claim(id: string) {
@@ -188,7 +223,8 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                 canProcess &&
                                 !item.isViewersOwn &&
                                 (item.status === 'pending' || (item.status === 'processing' && item.claimExpired && !item.claimedByViewer));
-                            const canFinish = canProcess && item.status === 'processing' && item.claimedByViewer;
+                            const canFinish = canProcess && item.status === 'processing' && item.claimedByViewer && !item.heldForReview;
+                            const canClearReview = canProcess && !item.isViewersOwn && isOpen && item.heldForReview;
                             const canReject =
                                 canProcess &&
                                 !item.isViewersOwn &&
@@ -224,6 +260,16 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                                 </p>
                                             )}
                                             {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
+                                            {item.heldForReview && item.reviewReason && (
+                                                <p className="text-body-sm font-medium text-danger-text" role="status">
+                                                    Held for review: {item.reviewReason}
+                                                </p>
+                                            )}
+                                            {!item.heldForReview && item.reviewReason && item.reviewClearedBy && (
+                                                <p className="text-caption text-neutral-500">
+                                                    Hold cleared by {item.reviewClearedBy}: {item.reviewReason}
+                                                </p>
+                                            )}
                                             {item.isViewersOwn && isOpen && (
                                                 <p className="text-caption text-neutral-500">This is your own request.</p>
                                             )}
@@ -232,6 +278,11 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                             {claimable && (
                                                 <Button size="sm" isLoading={claimingId === item.id} onClick={() => claim(item.id)}>
                                                     Claim
+                                                </Button>
+                                            )}
+                                            {canClearReview && (
+                                                <Button size="sm" variant="secondary" onClick={() => setOpenForm({ id: item.id, kind: 'clear' })}>
+                                                    Clear hold
                                                 </Button>
                                             )}
                                             {canFinish && (
@@ -249,6 +300,9 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                     {openForm?.id === item.id && openForm.kind === 'pay' && <PayForm item={item} onDone={() => setOpenForm(null)} />}
                                     {openForm?.id === item.id && openForm.kind === 'reject' && (
                                         <RejectForm item={item} onDone={() => setOpenForm(null)} />
+                                    )}
+                                    {openForm?.id === item.id && openForm.kind === 'clear' && (
+                                        <ClearReviewForm item={item} onDone={() => setOpenForm(null)} />
                                     )}
                                 </li>
                             );

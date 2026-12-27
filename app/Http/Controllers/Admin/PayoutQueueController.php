@@ -10,6 +10,7 @@ use App\Domain\Wallet\Models\WithdrawalRequest;
 use App\Domain\Wallet\Services\WithdrawalPresenter;
 use App\Domain\Wallet\Services\WithdrawalService;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\ClearWithdrawalReviewRequest;
 use App\Http\Requests\Admin\MarkWithdrawalPaidRequest;
 use App\Http\Requests\Admin\RejectWithdrawalRequest;
 use Illuminate\Http\RedirectResponse;
@@ -36,7 +37,7 @@ final class PayoutQueueController extends Controller
         $status = $request->query('status');
         $status = is_string($status) && in_array($status, self::FILTERS, true) ? $status : 'open';
 
-        $query = WithdrawalRequest::query()->with(['user:id,name,email', 'claimer:id,name', 'processor:id,name']);
+        $query = WithdrawalRequest::query()->with(['user:id,name,email', 'claimer:id,name', 'processor:id,name', 'reviewClearer:id,name']);
 
         $query = match ($status) {
             'open' => $query->whereIn('status', [WithdrawalStatus::Pending->value, WithdrawalStatus::Processing->value])
@@ -75,6 +76,15 @@ final class PayoutQueueController extends Controller
             $withdrawal,
             $request->string('reason')->toString(),
         ), 'withdrawal-rejected');
+    }
+
+    public function clearReview(ClearWithdrawalReviewRequest $request, WithdrawalRequest $withdrawal): RedirectResponse
+    {
+        return $this->attempt(fn () => $this->withdrawals->clearReview(
+            $request->user(),
+            $withdrawal,
+            $request->string('note')->toString(),
+        ), 'withdrawal-review-cleared');
     }
 
     private function attempt(callable $action, string $status): RedirectResponse

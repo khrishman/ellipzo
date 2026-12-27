@@ -73,3 +73,27 @@ test('processing actions need withdrawals.approve', function () {
 
     expect($withdrawal->fresh()->status)->toBe(WithdrawalStatus::Pending);
 });
+
+test('the queue shows why a withdrawal is held and staff can clear the hold', function () {
+    $staff = $this->payoutStaff();
+    [$first] = $this->fundedWithdrawalUser();
+    [$second] = $this->fundedWithdrawalUser();
+    $this->withdrawals()->request($first, 'esewa', '9812345678', '5');
+    $held = $this->withdrawals()->request($second, 'esewa', '9812345678', '5');
+
+    $this->actingAs($staff)->get('/admin/payouts')
+        ->assertInertia(fn ($page) => $page
+            ->where('withdrawals.1.id', $held->id)
+            ->where('withdrawals.1.heldForReview', true)
+            ->where('withdrawals.1.reviewReason', 'This eSewa account is also used by 1 other Ellipzo account.'));
+
+    $this->actingAs($staff)->from('/admin/payouts')
+        ->post("/admin/payouts/{$held->id}/clear-review", ['note' => 'Same household, checked by phone'])
+        ->assertSessionHasNoErrors();
+
+    expect($held->fresh()->isHeldForReview())->toBeFalse();
+
+    $this->actingAs($this->payoutStaff('moderator'))
+        ->post("/admin/payouts/{$held->id}/clear-review", ['note' => 'Should not work'])
+        ->assertForbidden();
+});

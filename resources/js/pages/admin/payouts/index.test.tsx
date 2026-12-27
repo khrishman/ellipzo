@@ -45,6 +45,9 @@ const item = (overrides: Record<string, unknown> = {}) => ({
     claimedByViewer: false,
     isViewersOwn: false,
     processedBy: null,
+    reviewReason: null,
+    heldForReview: false,
+    reviewClearedBy: null,
     reference: null,
     payoutAmount: null,
     rejectionReason: null,
@@ -98,5 +101,33 @@ describe('Payout queue', () => {
 
         expect(screen.queryByRole('button', { name: /^claim$/i })).not.toBeInTheDocument();
         expect(screen.getByText('This is your own request.')).toBeInTheDocument();
+    });
+
+    it('shows why a request is held and hides Mark paid until the hold is cleared', async () => {
+        const user = userEvent.setup();
+        render(
+            <PayoutQueue
+                withdrawals={[
+                    item({
+                        status: 'processing',
+                        claimedByViewer: true,
+                        heldForReview: true,
+                        reviewReason: 'This eSewa account is also used by 1 other Ellipzo account.',
+                    }),
+                ]}
+                filter="open"
+                filters={['open']}
+                canProcess
+            />,
+        );
+
+        expect(screen.getByText(/Held for review: This eSewa account is also used by 1 other Ellipzo account\./)).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /mark paid/i })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: /clear hold/i }));
+        await user.type(screen.getByLabelText(/why it's fine to pay/i), 'Same family, checked by phone');
+        await user.click(screen.getAllByRole('button', { name: /clear hold/i }).at(-1) as HTMLElement);
+
+        expect(mockPost).toHaveBeenCalledWith('/admin/payouts/01jxyz/clear-review', { note: 'Same family, checked by phone' });
     });
 });

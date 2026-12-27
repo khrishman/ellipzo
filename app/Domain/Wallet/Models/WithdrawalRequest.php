@@ -61,12 +61,23 @@ class WithdrawalRequest extends Model
             'paid_at' => 'datetime',
             'rejected_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'review_flagged_at' => 'datetime',
+            'review_cleared_at' => 'datetime',
         ];
     }
 
     public function amount(): Money
     {
         return Money::fromAtomic($this->amount_atomic, Currency::USD);
+    }
+
+    /**
+     * Flagged for review (for example a payout account shared with another
+     * user) and not yet cleared by staff. A held withdrawal cannot be paid.
+     */
+    public function isHeldForReview(): bool
+    {
+        return $this->review_reason !== null && $this->review_cleared_at === null;
     }
 
     public function user(): BelongsTo
@@ -82,6 +93,11 @@ class WithdrawalRequest extends Model
     public function processor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'processed_by');
+    }
+
+    public function reviewClearer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'review_cleared_by');
     }
 
     protected static function booted(): void
@@ -145,7 +161,7 @@ class WithdrawalRequest extends Model
                 ? $fail('A pending withdrawal cannot be settled or released.') : null,
             WithdrawalStatus::Processing => $model->claimed_by === null || $model->claimed_at === null
                 ? $fail('A processing withdrawal must record who claimed it.') : null,
-            WithdrawalStatus::Paid => $model->settlement_transaction_id === null || $model->external_reference === null
+            WithdrawalStatus::Paid => $model->isHeldForReview() || $model->settlement_transaction_id === null || $model->external_reference === null
                 || $model->paid_at === null || $model->processed_by === null || $model->release_transaction_id !== null
                 ? $fail('A paid withdrawal must carry its settlement, reference and processor.') : null,
             WithdrawalStatus::Rejected => $model->release_transaction_id === null || $model->rejection_reason === null

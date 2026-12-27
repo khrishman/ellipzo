@@ -20,6 +20,7 @@ use App\Domain\Wallet\Enums\WithdrawalStatus;
 use App\Domain\Wallet\Exceptions\InsufficientBalanceException;
 use App\Domain\Wallet\Exceptions\WithdrawalException;
 use App\Domain\Wallet\Models\LedgerTransaction;
+use App\Domain\Wallet\Models\PayoutAccount;
 use App\Domain\Wallet\Models\WalletAccount;
 use App\Domain\Wallet\Models\WithdrawalRequest;
 use App\Enums\EligibilityStatus;
@@ -62,6 +63,7 @@ final class WithdrawalService
         private readonly PayoutMethodRegistry $payoutMethods,
         private readonly EligibilityAssessor $eligibilityAssessor,
         private readonly CountryCapabilityResolver $countryCapabilityResolver,
+        private readonly PayoutAccountFingerprint $fingerprint,
     ) {}
 
     // ---------------------------------------------------------------
@@ -148,6 +150,15 @@ final class WithdrawalService
                 }
 
                 $withdrawal->hold_transaction_id = $hold->id;
+
+                $sharedWith = $this->recordPayoutAccount($user, $method, $destination);
+
+                if ($sharedWith !== []) {
+                    $withdrawal->review_reason = self::sharedAccountReason($method, count($sharedWith));
+                    $withdrawal->review_flagged_at = Carbon::now();
+                    $this->holdOtherOpenWithdrawals($method, $destination, $sharedWith);
+                }
+
                 $withdrawal->save();
 
                 return $withdrawal;
@@ -255,6 +266,10 @@ final class WithdrawalService
                 throw WithdrawalException::because(WithdrawalErrorCode::ClaimedByAnother);
             }
 
+            if ($locked->isHeldForReview()) {
+                throw WithdrawalException::because(WithdrawalErrorCode::HeldForReview);
+            }
+
             $method = $this->methodFor($locked);
             $payoutMinor = $this->parsePayoutAmount($method, $payoutAmount);
 
@@ -346,6 +361,52 @@ final class WithdrawalService
         });
     }
 
+    /**
+     * Lifts a review hold once staff have checked it (for example, two
+     * family members who really do share one eSewa number). The note is
+     * kept in the audit log. A new withdrawal to a shared account is held
+     * again - a clear covers only this request.
+     */
+    public function clearReview(User $staff, WithdrawalRequest $withdrawal, string $note): WithdrawalRequest
+    {
+        $this->assertStaffCanProcess($staff);
+
+        $note = trim($note);
+
+        if ($note === '' || strlen($note) > 255 || preg_match('/[\x00-\x1F\x7F]/', $note) === 1) {
+            throw WithdrawalException::because(WithdrawalErrorCode::InvalidReason);
+        }
+
+        return $this->inLockedTransaction($withdrawal, function (WithdrawalRequest $locked) use ($staff, $note): WithdrawalRequest {
+            $this->assertNotOwnWithdrawal($staff, $locked);
+
+            if (! $locked->status->isOpen()) {
+                throw WithdrawalException::because(WithdrawalErrorCode::InvalidState);
+            }
+
+            if (! $locked->isHeldForReview()) {
+                throw WithdrawalException::because(WithdrawalErrorCode::NotHeldForReview);
+            }
+
+            $before = $this->auditState($locked);
+
+            $locked->review_cleared_by = $staff->id;
+            $locked->review_cleared_at = Carbon::now();
+            $locked->save();
+
+            $this->audit(
+                $staff,
+                'withdrawal.review_cleared',
+                $locked,
+                $before,
+                $note,
+                entityKey: $locked->id.':review_cleared:'.$locked->review_cleared_at->getTimestampMs(),
+            );
+
+            return $locked;
+        });
+    }
+
     // ---------------------------------------------------------------
     // Reads
     // ---------------------------------------------------------------
@@ -397,6 +458,81 @@ final class WithdrawalService
     // ---------------------------------------------------------------
     // Internals
     // ---------------------------------------------------------------
+
+    /**
+     * Saves (or touches) this user's payout account and returns the ids of
+     * every other user who has withdrawn to the same account with the same
+     * method. Runs inside request()'s transaction.
+     *
+     * Honest limit: two users saving the same number at the very same
+     * moment can each miss the other, because neither row is committed
+     * yet. The second user's next withdrawal is still caught.
+     *
+     * @return list<int>
+     */
+    private function recordPayoutAccount(User $user, PayoutMethod $method, string $destination): array
+    {
+        $hash = $this->fingerprint->for($method->key, $destination);
+
+        $account = PayoutAccount::query()
+            ->where('user_id', $user->id)
+            ->where('method', $method->key)
+            ->where('account_hash', $hash)
+            ->first();
+
+        if ($account === null) {
+            $account = new PayoutAccount;
+            $account->user_id = $user->id;
+            $account->method = $method->key;
+            $account->account_hash = $hash;
+            $account->save();
+        } else {
+            $account->touch();
+        }
+
+        return PayoutAccount::query()
+            ->where('method', $method->key)
+            ->where('account_hash', $hash)
+            ->where('user_id', '!=', $user->id)
+            ->distinct()
+            ->orderBy('user_id')
+            ->pluck('user_id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+    }
+
+    /**
+     * Another user's open withdrawal to the same account is held too, even
+     * if staff cleared it before: there is now one more account sharing it.
+     *
+     * @param  list<int>  $userIds
+     */
+    private function holdOtherOpenWithdrawals(PayoutMethod $method, string $destination, array $userIds): void
+    {
+        $others = WithdrawalRequest::query()
+            ->whereIn('user_id', $userIds)
+            ->where('payout_method', $method->key)
+            ->where('destination', $destination)
+            ->whereIn('status', [WithdrawalStatus::Pending->value, WithdrawalStatus::Processing->value])
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($others as $other) {
+            $other->review_reason = self::sharedAccountReason($method, count($userIds));
+            $other->review_flagged_at = Carbon::now();
+            $other->review_cleared_by = null;
+            $other->review_cleared_at = null;
+            $other->save();
+        }
+    }
+
+    private static function sharedAccountReason(PayoutMethod $method, int $otherAccounts): string
+    {
+        $accounts = $otherAccounts === 1 ? '1 other Ellipzo account' : "{$otherAccounts} other Ellipzo accounts";
+
+        return "This {$method->label} account is also used by {$accounts}.";
+    }
 
     private function assertUserCanWithdraw(User $user): void
     {
@@ -569,6 +705,8 @@ final class WithdrawalService
             'external_reference' => $withdrawal->external_reference,
             'payout_amount_minor' => $withdrawal->payout_amount_minor,
             'payout_currency' => $withdrawal->payout_currency,
+            'review_reason' => $withdrawal->review_reason,
+            'review_cleared_by' => $withdrawal->review_cleared_by,
         ];
     }
 
