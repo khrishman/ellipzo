@@ -25,10 +25,10 @@ use Illuminate\Support\Str;
  * staff members (or a staff member and the advertiser) can never both
  * act on the same campaign. Money moves only through CampaignLedger.
  *
- * Funding: advertiser deposits aren't built yet, so approving a campaign
- * reserves its whole budget from the advertiser's existing
- * advertising_available balance. Until deposits exist, finance staff top
- * that balance up with the audited administrative adjustment.
+ * Funding: approving a campaign reserves its whole budget from the
+ * advertiser's advertising_available balance, which advertisers fund with
+ * staff-confirmed deposits (DepositService). Finance staff can still top
+ * it up with the audited administrative adjustment.
  */
 final class CampaignService
 {
