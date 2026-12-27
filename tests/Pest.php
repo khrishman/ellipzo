@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Feature\Campaign\Concerns\BuildsCampaignFixtures;
 use Tests\Feature\Domain\Wallet\Concerns\BuildsAdministrativeAdjustmentFixtures;
 use Tests\Feature\Domain\Wallet\Concerns\BuildsLedgerPostingFixtures;
 use Tests\Feature\Domain\Wallet\Concerns\BuildsReversalRequestFixtures;
@@ -34,3 +35,9 @@ uses(
     BuildsReversalRequestFixtures::class,
     BuildsAdministrativeAdjustmentFixtures::class,
 )->in('Feature/Admin');
+uses(
+    InsertsRawLedgerRowsForTesting::class,
+    BuildsLedgerPostingFixtures::class,
+    BuildsAdministrativeAdjustmentFixtures::class,
+    BuildsCampaignFixtures::class,
+)->in('Feature/Campaign');
