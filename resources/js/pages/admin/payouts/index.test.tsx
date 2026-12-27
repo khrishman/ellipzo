@@ -1,0 +1,102 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockPost, mockRouterPost } = vi.hoisted(() => ({
+    mockPost: vi.fn(),
+    mockRouterPost: vi.fn(),
+}));
+
+vi.mock('@inertiajs/react', () => ({
+    Head: () => null,
+    usePage: () => ({ props: { errors: {} } }),
+    router: { post: mockRouterPost, get: vi.fn() },
+    useForm: (initialData: Record<string, unknown>) => {
+        const [data, setDataState] = useState(initialData);
+
+        return {
+            data,
+            setData: (key: string, value: unknown) => setDataState((prev) => ({ ...prev, [key]: value })),
+            post: (url: string) => mockPost(url, data),
+            processing: false,
+            errors: {},
+        };
+    },
+}));
+
+import PayoutQueue from './index';
+
+const item = (overrides: Record<string, unknown> = {}) => ({
+    id: '01jxyz',
+    user: { id: 7, name: 'Sita Rai', email: 'sita@example.com' },
+    methodLabel: 'eSewa',
+    payoutMode: 'manual' as const,
+    payoutCurrency: 'NPR',
+    destination: '9812345678',
+    amount: { atomic: '5000000', formatted: '5.00', currency: 'USD' },
+    status: 'pending' as const,
+    statusLabel: 'Waiting for review',
+    requestedAt: '2026-12-27T04:00:00Z',
+    paidAt: null,
+    claimedBy: null,
+    claimedAt: null,
+    claimExpired: false,
+    claimedByViewer: false,
+    isViewersOwn: false,
+    processedBy: null,
+    reference: null,
+    payoutAmount: null,
+    rejectionReason: null,
+    ...overrides,
+});
+
+beforeEach(() => {
+    mockPost.mockClear();
+    mockRouterPost.mockClear();
+});
+
+describe('Payout queue', () => {
+    it('offers Claim on a pending request', async () => {
+        const user = userEvent.setup();
+        render(<PayoutQueue withdrawals={[item()]} filter="open" filters={['open', 'all']} canProcess />);
+
+        expect(screen.queryByRole('button', { name: /mark paid/i })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: /^claim$/i }));
+
+        expect(mockRouterPost).toHaveBeenCalledWith('/admin/payouts/01jxyz/claim', {}, expect.any(Object));
+    });
+
+    it('asks for the reference and the NPR amount sent before marking paid', async () => {
+        const user = userEvent.setup();
+        render(
+            <PayoutQueue
+                withdrawals={[item({ status: 'processing', statusLabel: 'Being paid', claimedBy: 'Me', claimedByViewer: true })]}
+                filter="open"
+                filters={['open']}
+                canProcess
+            />,
+        );
+
+        await user.click(screen.getByRole('button', { name: /mark paid/i }));
+        await user.type(screen.getByLabelText('Provider transaction reference'), 'ESW-1');
+        await user.type(screen.getByLabelText('Amount actually sent (NPR)'), '667');
+        await user.click(screen.getByRole('button', { name: /mark as paid/i }));
+
+        expect(mockPost).toHaveBeenCalledWith('/admin/payouts/01jxyz/paid', { reference: 'ESW-1', payout_amount: '667' });
+    });
+
+    it('shows no actions to staff who can only view', () => {
+        render(<PayoutQueue withdrawals={[item()]} filter="open" filters={['open']} canProcess={false} />);
+
+        expect(screen.queryByRole('button', { name: /^claim$/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /reject/i })).not.toBeInTheDocument();
+    });
+
+    it("never offers actions on the viewer's own request", () => {
+        render(<PayoutQueue withdrawals={[item({ isViewersOwn: true })]} filter="open" filters={['open']} canProcess />);
+
+        expect(screen.queryByRole('button', { name: /^claim$/i })).not.toBeInTheDocument();
+        expect(screen.getByText('This is your own request.')).toBeInTheDocument();
+    });
+});

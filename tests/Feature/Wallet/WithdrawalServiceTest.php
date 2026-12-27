@@ -10,6 +10,7 @@ use App\Domain\Wallet\Models\WalletAccount;
 use App\Domain\Wallet\Models\WithdrawalRequest;
 use App\Domain\Wallet\Services\WalletAccountProvisioner;
 use App\Models\AuditEvent;
+use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
@@ -144,7 +145,7 @@ test('payout methods come from config and can be marked automatic or manual', fu
 });
 
 test('users who are not eligible, or whose country has withdrawals off, are refused', function () {
-    $noProfile = App\Models\User::factory()->create();
+    $noProfile = User::factory()->create();
     expectWithdrawalError(fn () => $this->withdrawals()->request($noProfile, 'esewa', '9812345678', '5'), WithdrawalErrorCode::NotEligible);
 
     $user = $this->withdrawalEligibleUser('IN', withdrawalsEnabled: false);

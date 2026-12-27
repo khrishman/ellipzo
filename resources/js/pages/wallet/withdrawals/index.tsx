@@ -119,7 +119,9 @@ export default function Withdrawals({ balances, methods, limits, canRequest, blo
             <div className="space-y-6">
                 <div className="space-y-2">
                     <h1 className="text-h1 text-neutral-900">Withdrawals</h1>
-                    <p className="text-body text-neutral-600">Take your earnings out to a payout account. Requests are checked and paid by our team.</p>
+                    <p className="text-body text-neutral-600">
+                        Take your earnings out to a payout account. Requests are checked and paid by our team.
+                    </p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" role="group" aria-label="Withdrawal balances">
@@ -242,7 +244,12 @@ export default function Withdrawals({ balances, methods, limits, canRequest, blo
                                         {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
                                     </div>
                                     {item.canCancel && (
-                                        <Button variant="secondary" size="sm" isLoading={cancellingId === item.id} onClick={() => handleCancel(item.id)}>
+                                        <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            isLoading={cancellingId === item.id}
+                                            onClick={() => handleCancel(item.id)}
+                                        >
                                             Cancel
                                         </Button>
                                     )}

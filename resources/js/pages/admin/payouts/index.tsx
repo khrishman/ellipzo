@@ -67,8 +67,8 @@ function PayForm({ item, onDone }: { item: QueueItem; onDone: () => void }) {
         <form onSubmit={submit} className="mt-3 space-y-3 rounded-md border border-neutral-200 p-3">
             <p className="text-body-sm text-neutral-700">
                 Send {item.amount.formatted} {item.amount.currency}
-                {item.payoutMode === 'manual' && item.payoutCurrency ? ` (in ${item.payoutCurrency})` : ''} to {item.methodLabel} {item.destination}
-                , then record it here.
+                {item.payoutMode === 'manual' && item.payoutCurrency ? ` (in ${item.payoutCurrency})` : ''} to {item.methodLabel} {item.destination},
+                then record it here.
             </p>
             <div>
                 <label htmlFor={`reference-${item.id}`} className="text-label block text-neutral-700">
@@ -190,15 +190,18 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                 (item.status === 'pending' || (item.status === 'processing' && item.claimExpired && !item.claimedByViewer));
                             const canFinish = canProcess && item.status === 'processing' && item.claimedByViewer;
                             const canReject =
-                                canProcess && !item.isViewersOwn && isOpen && (item.status === 'pending' || item.claimedByViewer || item.claimExpired);
+                                canProcess &&
+                                !item.isViewersOwn &&
+                                isOpen &&
+                                (item.status === 'pending' || item.claimedByViewer || item.claimExpired);
 
                             return (
                                 <li key={item.id} className="rounded-lg border border-neutral-200 bg-white p-4">
                                     <div className="flex flex-wrap items-start justify-between gap-3">
                                         <div className="space-y-1">
                                             <p className="text-body font-medium text-neutral-900">
-                                                {item.amount.formatted} {item.amount.currency} &middot; {item.methodLabel} ({item.payoutMode}) &middot;{' '}
-                                                {item.destination}
+                                                {item.amount.formatted} {item.amount.currency} &middot; {item.methodLabel} ({item.payoutMode})
+                                                &middot; {item.destination}
                                             </p>
                                             <p className="text-body-sm text-neutral-600">
                                                 {item.user.name} ({item.user.email}) &middot; requested {formatDate(item.requestedAt)}
@@ -221,7 +224,9 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                                 </p>
                                             )}
                                             {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
-                                            {item.isViewersOwn && isOpen && <p className="text-caption text-neutral-500">This is your own request.</p>}
+                                            {item.isViewersOwn && isOpen && (
+                                                <p className="text-caption text-neutral-500">This is your own request.</p>
+                                            )}
                                         </div>
                                         <div className="flex flex-wrap gap-2">
                                             {claimable && (
@@ -242,7 +247,9 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                         </div>
                                     </div>
                                     {openForm?.id === item.id && openForm.kind === 'pay' && <PayForm item={item} onDone={() => setOpenForm(null)} />}
-                                    {openForm?.id === item.id && openForm.kind === 'reject' && <RejectForm item={item} onDone={() => setOpenForm(null)} />}
+                                    {openForm?.id === item.id && openForm.kind === 'reject' && (
+                                        <RejectForm item={item} onDone={() => setOpenForm(null)} />
+                                    )}
                                 </li>
                             );
                         })}
