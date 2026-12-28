@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Campaign\Services;
 
 use App\Domain\Campaign\Enums\CampaignStatus;
+use App\Domain\Campaign\Enums\PlatformFeeMode;
 use App\Domain\Campaign\Enums\SubmissionStatus;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
@@ -12,7 +13,9 @@ use App\Domain\Shared\Money\Money;
 use Illuminate\Support\Carbon;
 
 /**
- * Shapes campaign and submission data for pages. Only allowlisted fields
+ * Shapes campaign and submission data for pages. Workers only ever see
+ * what they will be credited (reward minus any fee taken from it), never
+ * the advertiser's cost. Only allowlisted fields
  * leave here, never raw models. Advertisers see a worker's username, not
  * their name or email; staff see name and email.
  */
@@ -45,6 +48,11 @@ final class CampaignPresenter
             'status' => $campaign->status->value,
             'statusLabel' => $campaign->status->label(),
             'reward' => self::money($campaign->reward()),
+            'workerReward' => self::money($campaign->workerReward()),
+            'platformFee' => self::money($campaign->platformFee()),
+            'platformFeePercent' => $campaign->platformFeeTerms()->percent(),
+            'platformFeeMode' => ($campaign->platform_fee_mode ?? PlatformFeeMode::OnTop)->value,
+            'costPerTask' => self::money($campaign->costPerTask()),
             'budget' => self::money($campaign->budget()),
             'spent' => self::money($campaign->spent()),
             'slots' => $campaign->slots,
@@ -123,7 +131,7 @@ final class CampaignPresenter
         $item = [
             'id' => $campaign->id,
             'title' => $campaign->title,
-            'reward' => self::money($campaign->reward()),
+            'reward' => self::money($campaign->workerReward()),
             'slotsLeft' => $campaign->slotsLeft(),
             'endsAt' => self::date($campaign->ends_at),
         ];
@@ -149,7 +157,7 @@ final class CampaignPresenter
             'campaignTitle' => $submission->campaign?->title ?? '',
             'status' => $submission->status->value,
             'statusLabel' => $submission->status->label(),
-            'reward' => self::money($submission->reward()),
+            'reward' => self::money($submission->workerAmount()),
             'submittedAt' => self::date($submission->created_at),
             'reviewedAt' => self::date($submission->reviewed_at),
             'availableAt' => self::date($submission->available_at),
@@ -173,7 +181,8 @@ final class CampaignPresenter
             'campaignTitle' => $submission->campaign?->title ?? '',
             'status' => $submission->status->value,
             'statusLabel' => $submission->status->label(),
-            'reward' => self::money($submission->reward()),
+            'reward' => self::money($submission->workerAmount()),
+            'platformFee' => self::money($submission->platformFee()),
             'proofText' => $submission->proof_text,
             'proofUrl' => $submission->proof_url,
             'worker' => [

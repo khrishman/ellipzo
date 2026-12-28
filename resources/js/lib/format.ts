@@ -27,21 +27,48 @@ export function localInputToIso(value: string): string {
     return value ? new Date(value).toISOString() : '';
 }
 
+export interface PlatformFeeSetting {
+    basisPoints: number;
+    percent: string;
+    mode: 'on_top' | 'from_reward';
+}
+
+export interface CampaignCostPreview {
+    feeEach: string;
+    workerEach: string;
+    costEach: string;
+    total: string;
+}
+
+/** Micro-dollars as a USD string with at least two decimals, like the server's money format. */
+function microsToUsd(micros: bigint): string {
+    const whole = micros / 1_000_000n;
+    const fraction = (micros % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
+
+    return `${whole}.${fraction.padEnd(2, '0')}`;
+}
+
 /**
- * reward x slots as a USD string with cents, or null while either input
- * isn't a valid number yet. Uses integer micro-dollars (the ledger's
- * scale) so there's no floating point drift.
+ * What a campaign costs with Ellipzo's platform fee, matching the server:
+ * the fee per task is reward x rate rounded down to the micro-dollar, and
+ * either added on top (advertiser pays reward + fee) or taken out of the
+ * reward (worker gets reward - fee). Null while an input isn't valid yet.
  */
-export function budgetPreview(reward: string, slots: string): string | null {
+export function campaignCostPreview(reward: string, slots: string, fee: PlatformFeeSetting): CampaignCostPreview | null {
     if (!/^\d+(\.\d{1,6})?$/.test(reward) || !/^\d+$/.test(slots)) {
         return null;
     }
 
     const [whole, fraction = ''] = reward.split('.');
-    const micros = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'));
-    const total = micros * BigInt(slots);
-    const dollars = total / 1_000_000n;
-    const cents = ((total % 1_000_000n) / 10_000n).toString().padStart(2, '0');
+    const rewardMicros = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'));
+    const feeMicros = (rewardMicros * BigInt(fee.basisPoints)) / 10_000n;
+    const workerMicros = fee.mode === 'from_reward' ? rewardMicros - feeMicros : rewardMicros;
+    const costMicros = workerMicros + feeMicros;
 
-    return `${dollars}.${cents}`;
+    return {
+        feeEach: microsToUsd(feeMicros),
+        workerEach: microsToUsd(workerMicros),
+        costEach: microsToUsd(costMicros),
+        total: microsToUsd(costMicros * BigInt(slots)),
+    };
 }

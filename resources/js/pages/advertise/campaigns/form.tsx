@@ -3,7 +3,8 @@ import type { FormEvent, ReactElement, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
-import { budgetPreview, isoToLocalInput, localInputToIso } from '@/lib/format';
+import { campaignCostPreview, isoToLocalInput, localInputToIso } from '@/lib/format';
+import type { PlatformFeeSetting } from '@/lib/format';
 
 interface CampaignFormValues {
     title: string;
@@ -21,7 +22,7 @@ interface CampaignFormProps {
     campaign: { id: string; status: string; reviewNote: string | null } | null;
     values: CampaignFormValues | null;
     countryOptions: { code: string; name: string }[];
-    limits: { minReward: string; maxReward: string; maxSlots: number };
+    limits: { minReward: string; maxReward: string; maxSlots: number; platformFee: PlatformFeeSetting };
 }
 
 const inputClass = 'focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900';
@@ -40,7 +41,8 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
         countries: values?.countries ?? [],
     });
     const generalError = (errors as Record<string, string | undefined>).campaign;
-    const budget = budgetPreview(data.reward, data.slots);
+    const cost = campaignCostPreview(data.reward, data.slots, limits.platformFee);
+    const feeOn = limits.platformFee.basisPoints > 0;
 
     transform((form) => ({ ...form, starts_at: localInputToIso(form.starts_at), ends_at: localInputToIso(form.ends_at) }));
 
@@ -186,7 +188,26 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
                         </div>
                     </div>
 
-                    {budget && <p className="text-body-sm text-neutral-700">Total budget: {budget} USD</p>}
+                    {cost && (
+                        <div className="text-body-sm space-y-1 text-neutral-700" data-testid="cost-preview">
+                            {feeOn && limits.platformFee.mode === 'on_top' && (
+                                <p>
+                                    Ellipzo fee: {cost.feeEach} USD per approved task ({limits.platformFee.percent}%), on top of the reward. Workers
+                                    get the full {cost.workerEach} USD.
+                                </p>
+                            )}
+                            {feeOn && limits.platformFee.mode === 'from_reward' && (
+                                <p>
+                                    Ellipzo fee: {cost.feeEach} USD per approved task ({limits.platformFee.percent}%), taken from the reward. Workers
+                                    get {cost.workerEach} USD.
+                                </p>
+                            )}
+                            <p>
+                                Total budget: {cost.total} USD{feeOn ? ', fees included' : ''}. You only pay for approved tasks, and anything unused
+                                comes back to your balance.
+                            </p>
+                        </div>
+                    )}
 
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div>

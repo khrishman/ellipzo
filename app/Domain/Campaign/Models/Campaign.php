@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaign\Models;
 
+use App\Domain\Campaign\Data\PlatformFeeTerms;
 use App\Domain\Campaign\Enums\CampaignStatus;
+use App\Domain\Campaign\Enums\PlatformFeeMode;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
 use App\Models\Country;
@@ -29,6 +31,9 @@ use Illuminate\Support\Carbon;
  * @property string $proof_instructions
  * @property string|null $task_url
  * @property int $reward_atomic
+ * @property int $platform_fee_bps
+ * @property PlatformFeeMode $platform_fee_mode
+ * @property int $platform_fee_atomic
  * @property int $slots
  * @property int $budget_atomic
  * @property int $slots_claimed
@@ -52,6 +57,9 @@ class Campaign extends Model
     {
         return [
             'reward_atomic' => 'integer',
+            'platform_fee_bps' => 'integer',
+            'platform_fee_mode' => PlatformFeeMode::class,
+            'platform_fee_atomic' => 'integer',
             'slots' => 'integer',
             'budget_atomic' => 'integer',
             'slots_claimed' => 'integer',
@@ -91,9 +99,47 @@ class Campaign extends Model
         return Money::fromAtomic($this->reward_atomic, Currency::USD);
     }
 
+    /** Ellipzo's fee on each approved task. */
+    public function platformFee(): Money
+    {
+        return Money::fromAtomic($this->platform_fee_atomic, Currency::USD);
+    }
+
+    public function platformFeeTerms(): PlatformFeeTerms
+    {
+        return new PlatformFeeTerms($this->platform_fee_bps, $this->platform_fee_mode ?? PlatformFeeMode::OnTop);
+    }
+
+    /** What a worker is credited for one approved task. */
+    public function workerReward(): Money
+    {
+        return $this->platform_fee_mode === PlatformFeeMode::FromReward
+            ? $this->reward()->subtract($this->platformFee())
+            : $this->reward();
+    }
+
+    /** What the advertiser pays for one approved task (worker reward + fee). */
+    public function costPerTask(): Money
+    {
+        return $this->workerReward()->add($this->platformFee());
+    }
+
+    /** What approval reserves: slots x cost per task. */
     public function budget(): Money
     {
         return Money::fromAtomic($this->budget_atomic, Currency::USD);
+    }
+
+    /**
+     * Sets the fee snapshot and the budget from $terms. Only for
+     * campaigns that have not been funded yet (CampaignService decides).
+     */
+    public function applyPlatformFee(PlatformFeeTerms $terms): void
+    {
+        $this->platform_fee_bps = $terms->basisPoints;
+        $this->platform_fee_mode = $terms->mode;
+        $this->platform_fee_atomic = $terms->feeFor($this->reward())->atomic();
+        $this->budget_atomic = $terms->costPerTaskFor($this->reward())->multiplyByInteger($this->slots)->atomic();
     }
 
     public function slotsLeft(): int
@@ -101,10 +147,16 @@ class Campaign extends Model
         return max(0, $this->slots - $this->slots_claimed);
     }
 
-    /** Budget that approved submissions have already paid out. */
+    /** Budget that approved submissions have already used (rewards + fees). */
     public function spent(): Money
     {
-        return $this->reward()->multiplyByInteger($this->approved_count);
+        return $this->costPerTask()->multiplyByInteger($this->approved_count);
+    }
+
+    /** Platform fees Ellipzo has earned on this campaign so far. */
+    public function feesEarned(): Money
+    {
+        return $this->platformFee()->multiplyByInteger($this->approved_count);
     }
 
     public function hasEnded(?Carbon $now = null): bool

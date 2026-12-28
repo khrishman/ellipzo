@@ -27,10 +27,16 @@ use Illuminate\Support\Str;
  * LedgerPostingEngine::post():
  *
  *   approve campaign   fund_reservation       advertiser advertising_available -> advertising_reserved (budget)
- *   approve submission submission_settlement  advertiser advertising_reserved  -> worker earning_pending (reward)
+ *   approve submission submission_settlement  advertiser advertising_reserved  -> worker earning_pending (worker amount)
+ *                                                                               + platform platform_fee (fee, if any)
  *   hold period ends   earning_maturity       worker earning_pending           -> worker earning_available
  *   finish campaign    fund_release           advertiser advertising_reserved  -> advertising_available (unclaimed slots)
- *   reject after finish fund_release          advertiser advertising_reserved  -> advertising_available (that reward)
+ *   reject after finish fund_release          advertiser advertising_reserved  -> advertising_available (that task's cost)
+ *
+ * The platform fee is charged only on approved tasks, in the same
+ * transaction as the worker's credit, so the two can never drift apart.
+ * Rewards on hold are worker money: the fee is never taken from
+ * earning_pending.
  *
  * Each business reference is derived from the campaign or submission id,
  * so a step can never be posted twice. Callers must already hold the
@@ -106,7 +112,7 @@ final class CampaignLedger
             $submission->id,
             $advertiser->advertisingReserved->id,
             $advertiser->advertisingAvailable->id,
-            $submission->reward(),
+            $submission->cost(),
         );
     }
 
@@ -117,17 +123,27 @@ final class CampaignLedger
         $advertiser = $this->provisioner->provisionUserAccountsWithinTransaction($this->advertiserOf($campaign));
         $worker = $this->provisioner->provisionUserAccountsWithinTransaction($this->workerOf($submission));
 
-        $this->post(
-            LedgerTransactionType::SubmissionSettlement,
-            'submission_settlement:submission:'.$submission->id,
-            'Task reward (on hold)',
-            $actor,
-            RelatedEntityType::Submission,
-            $submission->id,
-            $advertiser->advertisingReserved->id,
-            $worker->earningPending->id,
-            $submission->reward(),
-        );
+        $credits = [
+            new PostLedgerEntryCommand($worker->earningPending->id, LedgerEntryType::Credit, $submission->workerAmount()),
+        ];
+
+        if ($submission->platformFee()->isPositive()) {
+            $credits[] = new PostLedgerEntryCommand($this->provisioner->platformFeeAccount()->id, LedgerEntryType::Credit, $submission->platformFee());
+        }
+
+        $this->engine->post(new PostLedgerTransactionCommand(
+            type: LedgerTransactionType::SubmissionSettlement,
+            businessReference: 'submission_settlement:submission:'.$submission->id,
+            correlationId: (string) Str::uuid(),
+            description: 'Task reward (on hold)',
+            actor: $actor,
+            relatedEntityType: RelatedEntityType::Submission,
+            relatedEntityId: $submission->id,
+            entries: [
+                new PostLedgerEntryCommand($advertiser->advertisingReserved->id, LedgerEntryType::Debit, $submission->cost()),
+                ...$credits,
+            ],
+        ));
     }
 
     public function matureSubmission(CampaignSubmission $submission): void
@@ -145,7 +161,7 @@ final class CampaignLedger
             $submission->id,
             $worker->earningPending->id,
             $worker->earningAvailable->id,
-            $submission->reward(),
+            $submission->workerAmount(),
         );
     }
 

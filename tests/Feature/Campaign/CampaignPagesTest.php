@@ -88,7 +88,7 @@ test('an advertiser creates a draft from the form and sends it for review', func
 
     $campaign = Campaign::query()->sole();
     $response->assertRedirect('/advertise/campaigns/'.$campaign->id);
-    expect($campaign->budget_atomic)->toBe(10_000_000);
+    expect($campaign->budget_atomic)->toBe(11_000_000); // 50 x (0.20 reward + 0.02 platform fee)
     expect($campaign->status)->toBe(CampaignStatus::Draft);
 
     $this->actingAs($advertiser)->post('/advertise/campaigns/'.$campaign->id.'/submit')->assertRedirect('/advertise/campaigns/'.$campaign->id);
@@ -181,7 +181,7 @@ test('a moderator approves a campaign from the review queue', function () {
     $this->actingAs($staff)->post('/admin/campaigns/'.$campaign->id.'/approve')->assertRedirect();
 
     expect($campaign->fresh()->status)->toBe(CampaignStatus::Active);
-    expect($this->balanceOf($advertiser, 'advertising_reserved'))->toBe(5_000_000);
+    expect($this->balanceOf($advertiser, 'advertising_reserved'))->toBe(5_500_000); // rewards plus the 10% platform fee
 });
 
 test('a moderator sees worker details and can reject a submission', function () {

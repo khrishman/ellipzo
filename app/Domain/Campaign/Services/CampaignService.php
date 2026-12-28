@@ -25,6 +25,12 @@ use Illuminate\Support\Str;
  * staff members (or a staff member and the advertiser) can never both
  * act on the same campaign. Money moves only through CampaignLedger.
  *
+ * Platform fee: the rate in config/campaigns.php is copied onto the
+ * campaign each time it is saved as a draft and when it is sent for
+ * review (see PlatformFeePolicy). After that it never changes, so a
+ * campaign that is pending, active or finished keeps the fee it was
+ * approved with.
+ *
  * Funding: approving a campaign reserves its whole budget from the
  * advertiser's advertising_available balance, which advertisers fund with
  * staff-confirmed deposits (DepositService). Finance staff can still top
@@ -39,6 +45,7 @@ final class CampaignService
     public function __construct(
         private readonly CampaignEligibility $eligibility,
         private readonly CampaignLedger $ledger,
+        private readonly PlatformFeePolicy $fees,
     ) {}
 
     // ---------------------------------------------------------------
@@ -97,6 +104,10 @@ final class CampaignService
                 throw CampaignException::because(CampaignErrorCode::InvalidSchedule);
             }
 
+            // The fee is fixed here, at the rate in force when the
+            // advertiser sends the campaign, and approval reserves exactly
+            // the budget it shows.
+            $locked->applyPlatformFee($this->fees->current());
             $locked->status = CampaignStatus::PendingReview;
             $locked->submitted_at = Carbon::now();
             $locked->save();
@@ -290,7 +301,7 @@ final class CampaignService
     {
         $unclaimedSlots = max(0, $locked->slots - $locked->slots_claimed);
 
-        $this->ledger->releaseUnusedBudget($locked, $locked->reward()->multiplyByInteger($unclaimedSlots), $actor);
+        $this->ledger->releaseUnusedBudget($locked, $locked->costPerTask()->multiplyByInteger($unclaimedSlots), $actor);
 
         $locked->status = CampaignStatus::Finished;
         $locked->finished_at = Carbon::now();
@@ -376,9 +387,9 @@ final class CampaignService
         $campaign->task_url = $input->taskUrl;
         $campaign->reward_atomic = $input->reward->atomic();
         $campaign->slots = $input->slots;
-        $campaign->budget_atomic = $input->reward->multiplyByInteger($input->slots)->atomic();
         $campaign->starts_at = $input->startsAt;
         $campaign->ends_at = $input->endsAt;
+        $campaign->applyPlatformFee($this->fees->current());
     }
 
     /**
@@ -390,6 +401,9 @@ final class CampaignService
             'status' => $campaign->status->value,
             'advertiser_id' => $campaign->advertiser_id,
             'reward_atomic' => (string) $campaign->reward_atomic,
+            'platform_fee_bps' => $campaign->platform_fee_bps,
+            'platform_fee_mode' => $campaign->platform_fee_mode?->value,
+            'platform_fee_atomic' => (string) $campaign->platform_fee_atomic,
             'slots' => $campaign->slots,
             'budget_atomic' => (string) $campaign->budget_atomic,
         ];

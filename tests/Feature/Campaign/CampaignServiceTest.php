@@ -11,6 +11,12 @@ use App\Models\AuditEvent;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 
+// These tests cover the campaign mechanics with the platform fee off.
+// PlatformFeeTest covers the fee itself.
+beforeEach(function () {
+    config(['campaigns.platform_fee_percent' => '0']);
+});
+
 function campaignError(callable $action): ?CampaignErrorCode
 {
     try {

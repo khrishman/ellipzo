@@ -9,6 +9,12 @@ use App\Domain\Wallet\Models\LedgerTransaction;
 use App\Models\AuditEvent;
 use Illuminate\Support\Carbon;
 
+// These tests cover the campaign mechanics with the platform fee off.
+// PlatformFeeTest covers the fee itself.
+beforeEach(function () {
+    config(['campaigns.platform_fee_percent' => '0']);
+});
+
 function submissionError(callable $action): ?CampaignErrorCode
 {
     try {
