@@ -32,6 +32,9 @@ enum WithdrawalErrorCode: string
     case DuplicateReference = 'duplicate_reference';
     case HeldForReview = 'held_for_review';
     case NotHeldForReview = 'not_held_for_review';
+    case MethodNotInCountry = 'method_not_in_country';
+    case OwnDepositAddress = 'own_deposit_address';
+    case InvalidTransactionHash = 'invalid_transaction_hash';
 
     public function message(): string
     {
@@ -57,6 +60,9 @@ enum WithdrawalErrorCode: string
             self::DuplicateReference => 'That transaction reference is already recorded for this payout method.',
             self::HeldForReview => 'This withdrawal is held for review. Clear the hold or reject it before paying.',
             self::NotHeldForReview => 'This withdrawal is not held for review.',
+            self::MethodNotInCountry => 'That payout method is not offered in your country.',
+            self::OwnDepositAddress => 'That is one of Ellipzo\'s own deposit addresses. Enter your own wallet address.',
+            self::InvalidTransactionHash => 'Enter the transaction hash of the transfer you sent on this network.',
         };
     }
 }

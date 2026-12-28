@@ -39,6 +39,21 @@ final readonly class DepositLimits
     }
 
     /**
+     * The global limits with a method's own minimum and maximum (in its
+     * currency) put in their place where the method sets them.
+     */
+    public static function forMethod(DepositMethod $method): self
+    {
+        $global = self::fromConfig();
+
+        return new self(
+            minimumMinor: $method->minimumMinor ?? $global->minimumMinor,
+            maximumMinor: $method->maximumMinor ?? $global->maximumMinor,
+            maxOpenPerUser: $global->maxOpenPerUser,
+        );
+    }
+
+    /**
      * @return array{minimum: string, maximumPerRequest: string, maxOpenPerUser: int}
      */
     public function toArray(): array

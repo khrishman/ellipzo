@@ -65,8 +65,10 @@ final class WithdrawalController extends Controller
     private static function fieldFor(WithdrawalErrorCode $reason): string
     {
         return match ($reason) {
-            WithdrawalErrorCode::UnknownMethod => 'method',
-            WithdrawalErrorCode::InvalidDestination => 'destination',
+            WithdrawalErrorCode::UnknownMethod,
+            WithdrawalErrorCode::MethodNotInCountry => 'method',
+            WithdrawalErrorCode::InvalidDestination,
+            WithdrawalErrorCode::OwnDepositAddress => 'destination',
             WithdrawalErrorCode::InvalidAmount,
             WithdrawalErrorCode::BelowMinimum,
             WithdrawalErrorCode::AboveMaximum,

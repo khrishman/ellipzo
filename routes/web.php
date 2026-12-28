@@ -10,6 +10,7 @@ use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Notification\NotificationController;
+use App\Http\Controllers\Payment\NowPaymentsIpnController;
 use App\Http\Controllers\Payment\OnlineDepositReturnController;
 use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\NotificationPreferenceController;
@@ -17,6 +18,7 @@ use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Support\SupportTicketController;
 use App\Http\Controllers\Wallet\TransactionHistoryController;
 use App\Http\Controllers\Wallet\WithdrawalController;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
@@ -55,6 +57,14 @@ Route::get('/payments/deposits/{deposit}/{outcome}', OnlineDepositReturnControll
     ->whereIn('outcome', ['success', 'failure'])
     ->middleware('throttle:30,1')
     ->name('deposits.online.return');
+
+// NOWPayments' signed payment callback. It only triggers the same
+// server-to-server status check (see NowPaymentsIpnController), so it
+// needs no sign-in; it has no CSRF token because NOWPayments posts it.
+Route::post('/payments/nowpayments/ipn', NowPaymentsIpnController::class)
+    ->withoutMiddleware(ValidateCsrfToken::class)
+    ->middleware('throttle:120,1')
+    ->name('payments.nowpayments.ipn');
 
 // Order matters: auth -> account-status restriction -> email verification,
 // so a suspended/closed user gets the restriction response even if they

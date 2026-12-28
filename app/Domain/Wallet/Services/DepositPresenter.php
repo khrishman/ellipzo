@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services;
 
+use App\Domain\Wallet\Crypto\CryptoNetwork;
 use App\Domain\Wallet\Data\DepositLimits;
 use App\Domain\Wallet\Data\DepositMethod;
 use App\Domain\Wallet\Enums\DepositStatus;
@@ -35,7 +36,7 @@ final class DepositPresenter
         $problem = $this->deposits->eligibilityProblem($user);
         $limits = DepositLimits::fromConfig();
         $openCount = $this->deposits->openCountFor($user);
-        $methods = $this->depositMethods->available();
+        $methods = $this->depositMethods->available($user->profile?->country_code);
 
         $history = DepositRequest::query()
             ->where('user_id', $user->id)
@@ -62,6 +63,7 @@ final class DepositPresenter
             'methods' => array_values(array_map(fn (DepositMethod $method): array => [
                 ...$method->toArray(),
                 'online' => $this->depositMethods->acceptsOnline($method),
+                'limits' => DepositLimits::forMethod($method)->toArray(),
             ], $methods)),
             'quotedRate' => $this->depositMethods->quotedRate(),
             'limits' => $limits->toArray(),
@@ -73,6 +75,7 @@ final class DepositPresenter
                 'canCancel' => $d->status === DepositStatus::Pending && ! $d->isOnline(),
                 'canCheck' => $d->isOnline() && in_array($d->status, [DepositStatus::AwaitingPayment, DepositStatus::Failed], true),
                 'payUrl' => $this->canContinuePaying($d) ? route('advertise.funds.pay', $d) : null,
+                'payTo' => $this->payTo($d),
             ])->all(),
         ];
     }
@@ -105,6 +108,9 @@ final class DepositPresenter
                 'gatewayStatus' => $d->gateway_status,
                 'gatewayCheckedAt' => $d->gateway_checked_at?->toIso8601String(),
                 'gatewayTransactionId' => $d->gateway_transaction_id,
+                'referenceUrl' => $this->explorerUrl($d, $d->isOnline() ? $d->gateway_transaction_id : $d->external_reference),
+                'usdPegged' => $this->depositMethods->find($d->deposit_method)?->usdPegged ?? false,
+                'receivingAccount' => $this->depositMethods->find($d->deposit_method)?->account,
                 'reviewReason' => $d->review_reason,
                 'canCheck' => $d->isOnline() && in_array($d->status, [
                     DepositStatus::AwaitingPayment,
@@ -145,7 +151,39 @@ final class DepositPresenter
             'rejectionReason' => $d->rejection_reason,
             'quotedRate' => $d->quoted_rate,
             'paymentExpiresAt' => $d->payment_expires_at?->toIso8601String(),
+            'networkLabel' => CryptoNetwork::tryFrom((string) $d->network)?->label(),
         ];
+    }
+
+    /**
+     * The address and exact coin amount NOWPayments asked for, while the
+     * payment is still open.
+     *
+     * @return array{address: string, amount: string, currency: string}|null
+     */
+    private function payTo(DepositRequest $d): ?array
+    {
+        if (! $d->isOnline()
+            || $d->status !== DepositStatus::AwaitingPayment
+            || $d->gateway_pay_address === null
+            || $d->gateway_pay_amount === null
+            || ($d->payment_expires_at !== null && $d->payment_expires_at->lte(Carbon::now()))
+        ) {
+            return null;
+        }
+
+        return [
+            'address' => $d->gateway_pay_address,
+            'amount' => $d->gateway_pay_amount,
+            'currency' => $d->currency,
+        ];
+    }
+
+    private function explorerUrl(DepositRequest $d, ?string $hash): ?string
+    {
+        $network = CryptoNetwork::tryFrom((string) $d->network);
+
+        return $network !== null && $hash !== null ? $network->explorerTransactionUrl($hash) : null;
     }
 
     /**

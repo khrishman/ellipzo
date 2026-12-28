@@ -16,6 +16,7 @@ use App\Domain\Wallet\Models\WithdrawalRequest;
 use App\Domain\Wallet\Services\DepositMethodRegistry;
 use App\Domain\Wallet\Services\MinorAmount;
 use App\Domain\Wallet\Services\PayoutMethodRegistry;
+use App\Domain\Wallet\Services\WithdrawalService;
 use App\Enums\AccountStatus;
 use App\Models\User;
 use Illuminate\Support\Carbon;
@@ -134,7 +135,7 @@ final class Notifier
         $amount = self::usd($withdrawal->amount());
         $method = $this->payoutLabel($withdrawal);
         $sent = $withdrawal->payout_amount_minor !== null && $withdrawal->payout_currency !== null
-            ? "{$withdrawal->payout_currency} ".MinorAmount::format($withdrawal->payout_amount_minor)." ({$amount})"
+            ? "{$withdrawal->payout_currency} ".WithdrawalService::formatPayoutMinor($withdrawal->payout_amount_minor, $withdrawal->payout_decimals ?? 2)." ({$amount})"
             : $amount;
 
         $this->send($withdrawal->user_id, fn (): EllipzoNotification => new EllipzoNotification(

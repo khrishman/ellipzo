@@ -45,6 +45,10 @@ interface QueueItem {
     rateSource: string | null;
     credited: MoneyAmount | null;
     rejectionReason: string | null;
+    networkLabel?: string | null;
+    referenceUrl?: string | null;
+    usdPegged?: boolean;
+    receivingAccount?: string | null;
 }
 
 interface DepositQueueProps {
@@ -74,7 +78,8 @@ const filterLabels: Record<string, string> = {
 function ApproveForm({ item, defaultRate, onDone }: { item: QueueItem; defaultRate: string | null; onDone: () => void }) {
     // An online payment keeps the rate the advertiser was quoted.
     const rate = item.quotedRate ?? defaultRate;
-    const { data, setData, post, processing, errors } = useForm({ received_amount: item.amount, exchange_rate: rate ?? '' });
+    const pegged = item.usdPegged === true;
+    const { data, setData, post, processing, errors } = useForm({ received_amount: item.amount, exchange_rate: pegged ? '' : (rate ?? '') });
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -86,8 +91,17 @@ function ApproveForm({ item, defaultRate, onDone }: { item: QueueItem; defaultRa
             <p className="text-body-sm text-neutral-700">
                 {item.online
                     ? `Find this online payment (order ${item.reference}) in the ${item.methodLabel} merchant dashboard first. Approving adds the USD amount to the advertiser's balance.`
-                    : `Find ${item.methodLabel} transaction ${item.reference} in the merchant wallet first. Approving adds the USD amount to the advertiser's balance.`}
+                    : item.networkLabel
+                      ? `Open transaction ${item.reference} on a ${item.networkLabel} block explorer first. Check that it is confirmed, sent ${item.currency} (not another token) and went to ${item.receivingAccount ?? "Ellipzo's address"}. Approving adds 1 USD per ${item.currency} that arrived.`
+                      : `Find ${item.methodLabel} transaction ${item.reference} in the merchant wallet first. Approving adds the USD amount to the advertiser's balance.`}
             </p>
+            {item.referenceUrl && (
+                <p className="text-body-sm">
+                    <a href={item.referenceUrl} target="_blank" rel="noopener noreferrer" className="focus-ring rounded-sm text-brand-700 underline">
+                        Open the transaction on the block explorer
+                    </a>
+                </p>
+            )}
             <div>
                 <label htmlFor={`received-${item.id}`} className="text-label block text-neutral-700">
                     Amount that arrived ({item.currency})
@@ -102,20 +116,22 @@ function ApproveForm({ item, defaultRate, onDone }: { item: QueueItem; defaultRa
                 />
                 {errors.received_amount && <p className="text-body-sm mt-1.5 text-danger-text">{errors.received_amount}</p>}
             </div>
-            <div>
-                <label htmlFor={`rate-${item.id}`} className="text-label block text-neutral-700">
-                    Exchange rate ({item.currency} per 1 USD)
-                </label>
-                <input
-                    id={`rate-${item.id}`}
-                    required={rate === null}
-                    inputMode="decimal"
-                    value={data.exchange_rate}
-                    onChange={(e) => setData('exchange_rate', e.target.value)}
-                    className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
-                />
-                {errors.exchange_rate && <p className="text-body-sm mt-1.5 text-danger-text">{errors.exchange_rate}</p>}
-            </div>
+            {!pegged && (
+                <div>
+                    <label htmlFor={`rate-${item.id}`} className="text-label block text-neutral-700">
+                        Exchange rate ({item.currency} per 1 USD)
+                    </label>
+                    <input
+                        id={`rate-${item.id}`}
+                        required={rate === null}
+                        inputMode="decimal"
+                        value={data.exchange_rate}
+                        onChange={(e) => setData('exchange_rate', e.target.value)}
+                        className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
+                    />
+                    {errors.exchange_rate && <p className="text-body-sm mt-1.5 text-danger-text">{errors.exchange_rate}</p>}
+                </div>
+            )}
             <Button type="submit" variant="success" size="sm" isLoading={processing}>
                 Approve and add funds
             </Button>
@@ -225,10 +241,11 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                 <li key={item.id} className="rounded-lg border border-neutral-200 bg-white p-4">
                                     <div className="flex flex-wrap items-start justify-between gap-3">
                                         <div className="space-y-1">
-                                            <p className="text-body font-medium text-neutral-900">
+                                            <p className="text-body font-medium break-all text-neutral-900">
                                                 {item.amount} {item.currency} &middot; {item.methodLabel} &middot;{' '}
                                                 {item.online ? `paid online, order ${item.reference}` : `transaction ${item.reference}`}
                                             </p>
+                                            {item.networkLabel && <p className="text-body-sm text-neutral-600">Network: {item.networkLabel}</p>}
                                             <p className="text-body-sm text-neutral-600">
                                                 {item.user.name} ({item.user.email}) &middot; sent {formatDate(item.requestedAt)}
                                             </p>
@@ -267,6 +284,7 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                                     at {item.exchangeRate}
                                                     {item.rateSource === 'configured' ? ' (default rate)' : ''}
                                                     {item.rateSource === 'quoted' ? ' (rate quoted before paying)' : ''}
+                                                    {item.rateSource === 'pegged' ? ' (1 USD per coin)' : ''}
                                                 </p>
                                             )}
                                             {item.online && (item.gatewayStatus || item.gatewayTransactionId) && (

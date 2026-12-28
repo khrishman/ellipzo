@@ -20,6 +20,16 @@ interface DepositMethod {
     account: string | null;
     accountName: string;
     referenceLabel: string;
+    network: string | null;
+    networkLabel: string | null;
+    usdPegged: boolean;
+    limits?: Limits;
+}
+
+interface Limits {
+    minimum: string;
+    maximumPerRequest: string;
+    maxOpenPerUser: number;
 }
 
 interface DepositItem {
@@ -35,6 +45,8 @@ interface DepositItem {
     paymentExpiresAt: string | null;
     canCheck: boolean;
     payUrl: string | null;
+    payTo?: { address: string; amount: string; currency: string } | null;
+    networkLabel?: string | null;
     requestedAt: string | null;
     approvedAt: string | null;
     receivedAmount: string | null;
@@ -50,11 +62,7 @@ interface FundsProps {
         reserved: MoneyAmount;
     };
     methods: DepositMethod[];
-    limits: {
-        minimum: string;
-        maximumPerRequest: string;
-        maxOpenPerUser: number;
-    };
+    limits: Limits;
     maxProofKilobytes: number;
     canRequest: boolean;
     blockedReason: string | null;
@@ -72,6 +80,10 @@ const returnMessages: Record<string, { text: string; tone: 'success' | 'neutral'
     'deposit-in-review': { text: 'Our team is checking this payment and will add it once it is confirmed.', tone: 'neutral' },
     'deposit-failed': { text: 'The payment was not completed, so nothing was added. You can try again.', tone: 'danger' },
     'deposit-payment-closed': { text: 'That payment page has closed. Start a new payment if you still want to add funds.', tone: 'neutral' },
+    'deposit-send-crypto': {
+        text: 'Send the exact amount shown under Your deposits to the address there. We add it as soon as the payment is confirmed.',
+        tone: 'neutral',
+    },
 };
 
 const toneClasses = {
@@ -144,8 +156,10 @@ export default function Funds({
     const selectedMethod = methods.find((method) => method.key === data.method);
     const generalError = (errors as Record<string, string | undefined>).deposit ?? (online.errors as Record<string, string | undefined>).deposit;
     const currency = selectedMethod?.currency ?? 'NPR';
+    const pegged = selectedMethod?.usdPegged ?? false;
+    const methodLimits = selectedMethod?.limits ?? limits;
     const returnMessage = returnStatus ? returnMessages[returnStatus] : undefined;
-    const estimate = estimateUsd(online.data.amount, quotedRate);
+    const estimate = pegged ? null : estimateUsd(online.data.amount, quotedRate);
 
     function selectMethod(key: string) {
         setData('method', key);
@@ -260,12 +274,12 @@ export default function Funds({
                             <form onSubmit={handleOnline} className="space-y-4" aria-label="Pay online">
                                 <div>
                                     <label htmlFor="online-amount" className="text-label block text-neutral-700">
-                                        Amount to pay ({currency})
+                                        {pegged ? 'Amount to add (USD)' : `Amount to pay (${currency})`}
                                     </label>
                                     <input
                                         id="online-amount"
                                         type="text"
-                                        inputMode="numeric"
+                                        inputMode={pegged ? 'decimal' : 'numeric'}
                                         required
                                         value={online.data.amount}
                                         onChange={(e) => online.setData('amount', e.target.value)}
@@ -273,15 +287,23 @@ export default function Funds({
                                         aria-describedby="online-amount-hint"
                                         className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
                                     />
-                                    <p id="online-amount-hint" className="text-caption mt-1.5 text-neutral-500">
-                                        Whole rupees, between {trimAmount(limits.minimum)} and {trimAmount(limits.maximumPerRequest)} {currency}.
-                                        {quotedRate && (
-                                            <>
-                                                {' '}
-                                                Today's rate is {quotedRate} {currency} per USD.
-                                            </>
-                                        )}
-                                    </p>
+                                    {pegged ? (
+                                        <p id="online-amount-hint" className="text-caption mt-1.5 text-neutral-500">
+                                            Between {trimAmount(methodLimits.minimum)} and {trimAmount(methodLimits.maximumPerRequest)} USD. We'll
+                                            show you a {currency} address on {selectedMethod.networkLabel} and the exact amount to send.
+                                        </p>
+                                    ) : (
+                                        <p id="online-amount-hint" className="text-caption mt-1.5 text-neutral-500">
+                                            Whole rupees, between {trimAmount(methodLimits.minimum)} and {trimAmount(methodLimits.maximumPerRequest)}{' '}
+                                            {currency}.
+                                            {quotedRate && (
+                                                <>
+                                                    {' '}
+                                                    Today's rate is {quotedRate} {currency} per USD.
+                                                </>
+                                            )}
+                                        </p>
+                                    )}
                                     {estimate && (
                                         <p className="text-body-sm mt-1.5 text-neutral-700" role="status">
                                             You'll get {estimate} USD in your advertising balance.
@@ -290,7 +312,7 @@ export default function Funds({
                                     {online.errors.amount && <p className="text-body-sm mt-1.5 text-danger-text">{online.errors.amount}</p>}
                                 </div>
                                 <Button type="submit" isLoading={online.processing}>
-                                    Pay with {selectedMethod.label}
+                                    {pegged ? `Get a ${selectedMethod.label} address` : `Pay with ${selectedMethod.label}`}
                                 </Button>
                             </form>
                         )}
@@ -303,7 +325,24 @@ export default function Funds({
                                     </h3>
                                 )}
 
-                                {selectedMethod?.account && (
+                                {selectedMethod?.account && selectedMethod.network && (
+                                    <div
+                                        className="text-body-sm rounded-md border border-warning-border bg-warning-bg p-3 text-neutral-800"
+                                        aria-label="Where to send the money"
+                                    >
+                                        <p className="text-body font-semibold text-neutral-900">Network: {selectedMethod.networkLabel}</p>
+                                        <p className="mt-1">Send {currency} on this network only, to Ellipzo's address:</p>
+                                        <p className="mt-1 font-mono text-sm font-semibold break-all text-neutral-900" data-testid="deposit-address">
+                                            {selectedMethod.account}
+                                        </p>
+                                        <p className="text-caption mt-2 text-neutral-700">
+                                            Coins sent on another network or to another address can't be recovered. Once it's sent, fill in this form
+                                            with the transaction hash. We add 1 USD for each {currency} that arrives.
+                                        </p>
+                                    </div>
+                                )}
+
+                                {selectedMethod?.account && !selectedMethod.network && (
                                     <div className="text-body-sm rounded-md bg-neutral-50 p-3 text-neutral-700" aria-label="Where to send the money">
                                         <p>
                                             Send the money to {selectedMethod.label} account{' '}
@@ -332,7 +371,8 @@ export default function Funds({
                                         className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
                                     />
                                     <p id="amount-hint" className="text-caption mt-1.5 text-neutral-500">
-                                        Between {trimAmount(limits.minimum)} and {trimAmount(limits.maximumPerRequest)} {currency} per deposit.
+                                        Between {trimAmount(methodLimits.minimum)} and {trimAmount(methodLimits.maximumPerRequest)} {currency} per
+                                        deposit.
                                     </p>
                                     {errors.amount && <p className="text-body-sm mt-1.5 text-danger-text">{errors.amount}</p>}
                                 </div>
@@ -345,6 +385,7 @@ export default function Funds({
                                         id="reference"
                                         type="text"
                                         autoComplete="off"
+                                        spellCheck={false}
                                         required
                                         value={data.reference}
                                         onChange={(e) => setData('reference', e.target.value)}
@@ -405,10 +446,32 @@ export default function Funds({
                                             {item.statusLabel} &middot; sent {formatDate(item.requestedAt)}
                                             {item.approvedAt && <> &middot; added {formatDate(item.approvedAt)}</>}
                                         </p>
+                                        {item.payTo && (
+                                            <div
+                                                className="text-body-sm rounded-md border border-warning-border bg-warning-bg p-3 text-neutral-800"
+                                                data-testid="pay-to"
+                                            >
+                                                <p>
+                                                    Send exactly{' '}
+                                                    <span className="font-semibold">
+                                                        {item.payTo.amount} {item.payTo.currency}
+                                                    </span>
+                                                    {item.networkLabel && <> on {item.networkLabel}</>} to:
+                                                </p>
+                                                <p className="mt-1 font-mono text-sm font-semibold break-all text-neutral-900">
+                                                    {item.payTo.address}
+                                                </p>
+                                                {item.paymentExpiresAt && (
+                                                    <p className="text-caption mt-1 text-neutral-700">
+                                                        Send it before {formatDate(item.paymentExpiresAt)}.
+                                                    </p>
+                                                )}
+                                            </div>
+                                        )}
                                         {item.online ? (
                                             <p className="text-caption text-neutral-500">
                                                 Paid online &middot; order {item.reference}
-                                                {item.status === 'awaiting_payment' && item.quotedRate && (
+                                                {item.status === 'awaiting_payment' && item.quotedRate && !item.networkLabel && (
                                                     <>
                                                         {' '}
                                                         &middot; at {item.quotedRate} {item.currency} per USD
@@ -416,12 +479,20 @@ export default function Funds({
                                                 )}
                                             </p>
                                         ) : (
-                                            <p className="text-caption text-neutral-500">Transaction ID: {item.reference}</p>
+                                            <p className="text-caption break-all text-neutral-500">
+                                                {item.networkLabel ? 'Transaction hash' : 'Transaction ID'}: {item.reference}
+                                            </p>
                                         )}
                                         {item.credited && (
                                             <p className="text-body-sm text-success-700">
                                                 Added {item.credited.formatted} {item.credited.currency}
-                                                {item.receivedAmount && item.exchangeRate && (
+                                                {item.receivedAmount && item.networkLabel && (
+                                                    <>
+                                                        {' '}
+                                                        for {item.receivedAmount} {item.currency}
+                                                    </>
+                                                )}
+                                                {item.receivedAmount && item.exchangeRate && !item.networkLabel && (
                                                     <>
                                                         {' '}
                                                         for {item.receivedAmount} {item.currency} at {item.exchangeRate} {item.currency} per USD

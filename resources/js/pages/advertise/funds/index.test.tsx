@@ -41,6 +41,9 @@ const baseProps = {
             account: '9800000001',
             accountName: 'Ellipzo',
             referenceLabel: 'eSewa transaction ID',
+            network: null,
+            networkLabel: null,
+            usdPegged: false,
         },
         {
             key: 'khalti',
@@ -51,6 +54,9 @@ const baseProps = {
             account: '9800000002',
             accountName: 'Ellipzo',
             referenceLabel: 'Khalti transaction ID',
+            network: null,
+            networkLabel: null,
+            usdPegged: false,
         },
     ],
     limits: { minimum: '500.00', maximumPerRequest: '100000.00', maxOpenPerUser: 3 },
@@ -66,6 +72,21 @@ const onlineMethods = [
     { ...baseProps.methods[0], online: true },
     { ...baseProps.methods[1], online: true, manual: false, account: null },
 ];
+
+const usdtMethod = {
+    key: 'usdt-trc20',
+    label: 'USDT (TRC20)',
+    manual: true,
+    online: false,
+    currency: 'USDT',
+    account: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+    accountName: 'Ellipzo',
+    referenceLabel: 'Transaction hash (TxID)',
+    network: 'trc20',
+    networkLabel: 'TRON (TRC20)',
+    usdPegged: true,
+    limits: { minimum: '10.00', maximumPerRequest: '5000.00', maxOpenPerUser: 3 },
+};
 
 const depositItem = (overrides: Record<string, unknown> = {}) => ({
     id: '01jdep',
@@ -223,5 +244,60 @@ describe('Funds page', () => {
         await user.click(screen.getByRole('button', { name: 'Check payment' }));
 
         expect(mockRouterPost).toHaveBeenCalledWith('/advertise/funds/deposits/01jdep/check', {}, expect.any(Object));
+    });
+
+    it('shows the network and Ellipzo address for a manual crypto deposit, with the coin limits', async () => {
+        const user = userEvent.setup();
+        render(<Funds {...baseProps} methods={[...baseProps.methods, usdtMethod]} />);
+
+        await user.selectOptions(screen.getByLabelText('Pay with'), 'usdt-trc20');
+
+        expect(screen.getByText('Network: TRON (TRC20)')).toBeInTheDocument();
+        expect(screen.getByTestId('deposit-address')).toHaveTextContent('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+        expect(screen.getByText('Between 10 and 5000 USDT per deposit.')).toBeInTheDocument();
+
+        await user.type(screen.getByLabelText('Amount you sent (USDT)'), '25');
+        await user.type(screen.getByLabelText('Transaction hash (TxID)'), 'ab'.repeat(32));
+        await user.click(screen.getByRole('button', { name: /send for review/i }));
+
+        expect(mockPost).toHaveBeenCalledWith(
+            '/advertise/funds/deposits',
+            { method: 'usdt-trc20', amount: '25', reference: 'ab'.repeat(32), proof: null },
+            expect.any(Object),
+        );
+    });
+
+    it('asks for a USD amount for an online crypto payment and shows where to send it afterwards', async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(<Funds {...baseProps} methods={[{ ...usdtMethod, online: true }]} />);
+
+        expect(screen.getByLabelText('Amount to add (USD)')).toBeInTheDocument();
+        expect(screen.queryByText(/You'll get/)).not.toBeInTheDocument();
+        await user.type(screen.getByLabelText('Amount to add (USD)'), '25');
+        await user.click(screen.getByRole('button', { name: 'Get a USDT (TRC20) address' }));
+        expect(mockPost).toHaveBeenCalledWith('/advertise/funds/online', { method: 'usdt-trc20', amount: '25' }, expect.any(Object));
+
+        rerender(
+            <Funds
+                {...baseProps}
+                methods={[{ ...usdtMethod, online: true }]}
+                returnStatus="deposit-send-crypto"
+                deposits={[
+                    depositItem({
+                        online: true,
+                        currency: 'USDT',
+                        amount: '25.00',
+                        status: 'awaiting_payment',
+                        statusLabel: 'Waiting for payment',
+                        canCancel: false,
+                        canCheck: true,
+                        networkLabel: 'TRON (TRC20)',
+                        payTo: { address: 'TXYZnowpaymentsaddress', amount: '25.120000', currency: 'USDT' },
+                    }),
+                ]}
+            />,
+        );
+
+        expect(screen.getByTestId('pay-to')).toHaveTextContent('Send exactly 25.120000 USDT on TRON (TRC20) to:TXYZnowpaymentsaddress');
     });
 });
