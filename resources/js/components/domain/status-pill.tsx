@@ -9,6 +9,9 @@ const tones: Record<string, string> = {
     paused: 'bg-neutral-100 text-neutral-700',
     finished: 'bg-brand-50 text-brand-700',
     rejected: 'bg-danger-bg text-danger-text',
+    earning: 'bg-status-success-bg text-status-success-text',
+    ended: 'bg-neutral-100 text-neutral-700',
+    disqualified: 'bg-danger-bg text-danger-text',
 };
 
 export function StatusPill({ status, label }: { status: string; label: string }) {

@@ -133,4 +133,16 @@ describe('Register page', () => {
 
         expect(screen.getByRole('link', { name: 'Continue with Google' })).toHaveAttribute('href', '/auth/google/redirect');
     });
+
+    it('names who invited the visitor', () => {
+        render(<Register invitedBy="Ram" />);
+
+        expect(screen.getByRole('status')).toHaveTextContent("You're joining with an invite from Ram.");
+    });
+
+    it('shows no invite note without an invite', () => {
+        render(<Register />);
+
+        expect(screen.queryByText(/joining with an invite/)).not.toBeInTheDocument();
+    });
 });

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Auth;
 
+use App\Domain\Referral\Services\PendingReferral;
+use App\Domain\Referral\Services\ReferralService;
 use App\Domain\Wallet\Services\WalletAccountProvisioner;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\CompleteGoogleAccountRequest;
@@ -22,6 +24,8 @@ class GoogleAccountCompletionController extends Controller
 {
     public function __construct(
         private readonly WalletAccountProvisioner $walletAccountProvisioner,
+        private readonly ReferralService $referrals,
+        private readonly PendingReferral $pendingReferral,
     ) {}
 
     /**
@@ -46,9 +50,10 @@ class GoogleAccountCompletionController extends Controller
 
     /**
      * Create the account. The user row, the OAuth identity, both required
-     * consent records, and the four user-scoped wallet accounts are
-     * created inside one transaction - either all seven rows exist or
-     * none of them do. The Registered event and login only happen after
+     * consent records, the four user-scoped wallet accounts and the
+     * referral row (when the visitor came through a valid invite) are
+     * created inside one transaction - either all of them exist or none
+     * of them do. The Registered event and login only happen after
      * that transaction has actually committed, and the pending identity
      * is forgotten immediately on success so it can never be completed a
      * second time.
@@ -61,7 +66,9 @@ class GoogleAccountCompletionController extends Controller
             return redirect()->route('login')->with('status', 'Your Google sign-in has expired. Please try again.');
         }
 
-        $user = DB::transaction(function () use ($pending) {
+        $referralCode = $this->pendingReferral->code($request);
+
+        $user = DB::transaction(function () use ($pending, $referralCode) {
             // forceCreate, not create: email_verified_at is server-derived
             // (Google's own verified claim, checked in the callback) and
             // deliberately not mass-assignable through the User model's
@@ -83,10 +90,13 @@ class GoogleAccountCompletionController extends Controller
 
             $this->walletAccountProvisioner->provisionUserAccountsWithinTransaction($user);
 
+            $this->referrals->attachWithinTransaction($user, $referralCode);
+
             return $user;
         });
 
         PendingOAuthIdentity::forget();
+        $this->pendingReferral->forget($request);
 
         event(new Registered($user));
 

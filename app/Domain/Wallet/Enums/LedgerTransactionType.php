@@ -7,7 +7,9 @@ namespace App\Domain\Wallet\Enums;
 /**
  * The approved transaction-type vocabulary (Task 2.1, plus
  * earning_maturity for campaigns: earning_pending -> earning_available
- * once a task reward's hold period ends). Domain-neutral
+ * once a task reward's hold period ends, and referral_commission: Ellipzo's
+ * platform_fee -> a referrer's earning_available when a referred friend's
+ * task reward matures). Domain-neutral
  * fund_reservation/fund_release replace the superseded campaign-specific
  * names; reversal and administrative_adjustment are kept distinct, never
  * merged. Schema capability only in Task 2.3 - nothing in this task writes
@@ -19,6 +21,7 @@ enum LedgerTransactionType: string
     case FundRelease = 'fund_release';
     case SubmissionSettlement = 'submission_settlement';
     case EarningMaturity = 'earning_maturity';
+    case ReferralCommission = 'referral_commission';
     case DepositCredit = 'deposit_credit';
     case WithdrawalHold = 'withdrawal_hold';
     case WithdrawalSettlement = 'withdrawal_settlement';

@@ -8,6 +8,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
 use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\LegalController;
+use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\ProfileController;
 use App\Http\Controllers\Wallet\TransactionHistoryController;
 use App\Http\Controllers\Wallet\WithdrawalController;
@@ -38,6 +39,11 @@ Route::get('/help', function () {
 })->name('help');
 
 Route::get('/legal/{document}', [LegalController::class, 'show'])->name('legal.show');
+
+// Invite links: remember the code, then send the visitor to sign up.
+Route::get('/r/{code}', [ReferralController::class, 'visit'])
+    ->middleware('throttle:60,1')
+    ->name('referrals.visit');
 
 // Order matters: auth -> account-status restriction -> email verification,
 // so a suspended/closed user gets the restriction response even if they
@@ -89,6 +95,8 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
     Route::post('/withdrawals/{withdrawal}/cancel', [WithdrawalController::class, 'cancel'])
         ->middleware('throttle:10,1')
         ->name('withdrawals.cancel');
+
+    Route::get('/referrals', [ReferralController::class, 'index'])->name('referrals.index');
 
     Route::get('/settings/profile', [ProfileController::class, 'edit'])->name('settings.profile.edit');
     Route::patch('/settings/profile', [ProfileController::class, 'update'])->name('settings.profile.update');

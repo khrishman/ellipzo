@@ -17,4 +17,5 @@ enum RelatedEntityType: string
     case WithdrawalRequest = 'withdrawal_request';
     case ReversalRequest = 'reversal_request';
     case WalletAccount = 'wallet_account';
+    case Referral = 'referral';
 }
