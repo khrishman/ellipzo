@@ -10,6 +10,7 @@ use App\Domain\Campaign\Enums\SubmissionStatus;
 use App\Domain\Campaign\Exceptions\CampaignException;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
+use App\Domain\Referral\Services\ReferralCommissions;
 use App\Models\AuditEvent;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -39,6 +40,7 @@ final class SubmissionService
         private readonly CampaignEligibility $eligibility,
         private readonly CampaignLedger $ledger,
         private readonly CampaignService $campaigns,
+        private readonly ReferralCommissions $referralCommissions,
     ) {}
 
     public function submit(User $worker, Campaign $campaign, string $proofText, ?string $proofUrl): CampaignSubmission
@@ -163,9 +165,11 @@ final class SubmissionService
 
     /**
      * Moves approved rewards whose hold period has ended from
-     * earning_pending to earning_available. Safe to run repeatedly and
-     * concurrently: each submission is re-checked under its row lock and
-     * the ledger reference can only be posted once.
+     * earning_pending to earning_available, and pays the worker's
+     * referrer their commission in the same transaction (see
+     * ReferralCommissions). Safe to run repeatedly and concurrently: each
+     * submission is re-checked under its row lock and each ledger
+     * reference can only be posted once.
      */
     public function matureDue(?Carbon $now = null, int $limit = 500): int
     {
@@ -194,6 +198,7 @@ final class SubmissionService
                 }
 
                 $this->ledger->matureSubmission($locked);
+                $this->referralCommissions->payForMaturedSubmission($locked);
 
                 $locked->matured_at = $now;
                 $locked->save();

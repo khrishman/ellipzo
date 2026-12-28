@@ -12,7 +12,11 @@ interface RegisterForm {
     terms: boolean;
 }
 
-export default function Register() {
+interface RegisterProps {
+    invitedBy?: string | null;
+}
+
+export default function Register({ invitedBy = null }: RegisterProps) {
     const { data, setData, post, processing, errors, reset } = useForm<RegisterForm>({
         name: '',
         email: '',
@@ -32,6 +36,12 @@ export default function Register() {
     return (
         <>
             <Head title="Get started" />
+
+            {invitedBy && (
+                <p className="text-body-sm mb-5 rounded-md border border-brand-100 bg-brand-50 px-4 py-3 text-brand-700" role="status">
+                    You're joining with an invite from {invitedBy}.
+                </p>
+            )}
 
             <Button asChild variant="secondary" className="w-full">
                 <a href="/auth/google/redirect">Continue with Google</a>

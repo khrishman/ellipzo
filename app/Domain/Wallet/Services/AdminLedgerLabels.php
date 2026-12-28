@@ -56,6 +56,7 @@ final class AdminLedgerLabels
             LedgerTransactionType::FundRelease => 'Funds released',
             LedgerTransactionType::SubmissionSettlement => 'Task reward',
             LedgerTransactionType::EarningMaturity => 'Task reward available',
+            LedgerTransactionType::ReferralCommission => 'Referral earnings',
             LedgerTransactionType::DepositCredit => 'Deposit',
             LedgerTransactionType::WithdrawalHold => 'Withdrawal (hold)',
             LedgerTransactionType::WithdrawalSettlement => 'Withdrawal',

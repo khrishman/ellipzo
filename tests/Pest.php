@@ -7,6 +7,7 @@ use Tests\Feature\Domain\Wallet\Concerns\BuildsLedgerPostingFixtures;
 use Tests\Feature\Domain\Wallet\Concerns\BuildsReversalRequestFixtures;
 use Tests\Feature\Domain\Wallet\Concerns\InsertsRawLedgerRowsForTesting;
 use Tests\Feature\Domain\Wallet\Concerns\IsolatesModelEventListenersForTesting;
+use Tests\Feature\Referral\Concerns\BuildsReferralFixtures;
 use Tests\Feature\Wallet\Concerns\BuildsDepositFixtures;
 use Tests\Feature\Wallet\Concerns\BuildsWithdrawalFixtures;
 use Tests\TestCase;
@@ -47,3 +48,10 @@ uses(
     BuildsAdministrativeAdjustmentFixtures::class,
     BuildsCampaignFixtures::class,
 )->in('Feature/Campaign');
+uses(
+    InsertsRawLedgerRowsForTesting::class,
+    BuildsLedgerPostingFixtures::class,
+    BuildsAdministrativeAdjustmentFixtures::class,
+    BuildsCampaignFixtures::class,
+    BuildsReferralFixtures::class,
+)->in('Feature/Referral');
