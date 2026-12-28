@@ -9,6 +9,7 @@ use App\Domain\Wallet\Data\DepositMethod;
 use App\Domain\Wallet\Enums\DepositStatus;
 use App\Domain\Wallet\Models\DepositRequest;
 use App\Models\User;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -58,14 +59,20 @@ final class DepositPresenter
                 'available' => WithdrawalPresenter::money($this->balanceReader->currentBalance($accounts->advertisingAvailable)->balance),
                 'reserved' => WithdrawalPresenter::money($this->balanceReader->currentBalance($accounts->advertisingReserved)->balance),
             ],
-            'methods' => array_values(array_map(fn (DepositMethod $method): array => $method->toArray(), $methods)),
+            'methods' => array_values(array_map(fn (DepositMethod $method): array => [
+                ...$method->toArray(),
+                'online' => $this->depositMethods->acceptsOnline($method),
+            ], $methods)),
+            'quotedRate' => $this->depositMethods->quotedRate(),
             'limits' => $limits->toArray(),
             'maxProofKilobytes' => max(1, (int) config('deposits.proof.max_kilobytes', 5120)),
             'canRequest' => $blockedReason === null,
             'blockedReason' => $blockedReason,
             'deposits' => $history->map(fn (DepositRequest $d): array => [
                 ...$this->baseItem($d),
-                'canCancel' => $d->status === DepositStatus::Pending,
+                'canCancel' => $d->status === DepositStatus::Pending && ! $d->isOnline(),
+                'canCheck' => $d->isOnline() && in_array($d->status, [DepositStatus::AwaitingPayment, DepositStatus::Failed], true),
+                'payUrl' => $this->canContinuePaying($d) ? route('advertise.funds.pay', $d) : null,
             ])->all(),
         ];
     }
@@ -95,8 +102,23 @@ final class DepositPresenter
                 'processedBy' => $d->processor?->name,
                 'earlierRejections' => $d->status->isOpen() ? $this->deposits->earlierRejectionsFor($d) : 0,
                 'rateSource' => $d->exchange_rate_source,
+                'gatewayStatus' => $d->gateway_status,
+                'gatewayCheckedAt' => $d->gateway_checked_at?->toIso8601String(),
+                'gatewayTransactionId' => $d->gateway_transaction_id,
+                'reviewReason' => $d->review_reason,
+                'canCheck' => $d->isOnline() && in_array($d->status, [
+                    DepositStatus::AwaitingPayment,
+                    DepositStatus::Failed,
+                    DepositStatus::Pending,
+                    DepositStatus::Processing,
+                ], true),
             ];
         })->all();
+    }
+
+    public function methodLabel(DepositRequest $d): string
+    {
+        return $this->depositMethods->find($d->deposit_method)?->label ?? $d->deposit_method;
     }
 
     /**
@@ -108,7 +130,8 @@ final class DepositPresenter
 
         return [
             'id' => $d->id,
-            'methodLabel' => $this->depositMethods->find($d->deposit_method)?->label ?? $d->deposit_method,
+            'methodLabel' => $this->methodLabel($d),
+            'online' => $d->isOnline(),
             'amount' => MinorAmount::format($d->amount_minor),
             'currency' => $d->currency,
             'reference' => $d->external_reference,
@@ -120,6 +143,22 @@ final class DepositPresenter
             'exchangeRate' => $d->exchange_rate,
             'credited' => $credited !== null ? WithdrawalPresenter::money($credited) : null,
             'rejectionReason' => $d->rejection_reason,
+            'quotedRate' => $d->quoted_rate,
+            'paymentExpiresAt' => $d->payment_expires_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * eSewa is paid through a form our own page posts, so an advertiser
+     * who left that page can open it again while the payment window is
+     * open. Khalti's page is opened once (it has a session id).
+     */
+    private function canContinuePaying(DepositRequest $d): bool
+    {
+        return $d->isOnline()
+            && $d->status === DepositStatus::AwaitingPayment
+            && $d->gateway_token === null
+            && $d->payment_expires_at !== null
+            && $d->payment_expires_at->gt(Carbon::now());
     }
 }

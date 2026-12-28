@@ -87,9 +87,9 @@ test('a manual method is not offered until its receiving account is set', functi
     expectDepositError(fn () => $this->deposits()->request($user, 'khalti', '1000', 'ABC12345'), DepositErrorCode::UnknownMethod);
 });
 
-test('an automatic method is never offered without a working gateway flow', function () {
+test('a method with manual deposits switched off takes no manual request', function () {
     $user = $this->depositor();
-    Config::set('deposits.methods.esewa.mode', 'automatic');
+    Config::set('deposits.methods.esewa.manual', false);
 
     expectDepositError(fn () => $this->deposits()->request($user, 'esewa', '1000', 'ABC12345'), DepositErrorCode::UnknownMethod);
 });

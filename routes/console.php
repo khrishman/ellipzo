@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('campaigns:process')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('deposits:check-online')->everyFiveMinutes()->withoutOverlapping();

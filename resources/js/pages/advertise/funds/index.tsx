@@ -14,7 +14,8 @@ interface MoneyAmount {
 interface DepositMethod {
     key: string;
     label: string;
-    mode: 'automatic' | 'manual';
+    manual: boolean;
+    online: boolean;
     currency: string;
     account: string | null;
     accountName: string;
@@ -27,8 +28,13 @@ interface DepositItem {
     amount: string;
     currency: string;
     reference: string;
-    status: 'pending' | 'processing' | 'approved' | 'rejected' | 'cancelled';
+    status: 'pending' | 'processing' | 'awaiting_payment' | 'approved' | 'failed' | 'rejected' | 'cancelled';
     statusLabel: string;
+    online: boolean;
+    quotedRate: string | null;
+    paymentExpiresAt: string | null;
+    canCheck: boolean;
+    payUrl: string | null;
     requestedAt: string | null;
     approvedAt: string | null;
     receivedAmount: string | null;
@@ -53,6 +59,36 @@ interface FundsProps {
     canRequest: boolean;
     blockedReason: string | null;
     deposits: DepositItem[];
+    quotedRate: string | null;
+    returnStatus: string | null;
+}
+
+const returnMessages: Record<string, { text: string; tone: 'success' | 'neutral' | 'danger' }> = {
+    'deposit-paid': { text: 'Payment confirmed. The money is in your advertising balance.', tone: 'success' },
+    'deposit-waiting': {
+        text: "We're waiting for the payment to be confirmed. We check again every few minutes and add it as soon as it is.",
+        tone: 'neutral',
+    },
+    'deposit-in-review': { text: 'Our team is checking this payment and will add it once it is confirmed.', tone: 'neutral' },
+    'deposit-failed': { text: 'The payment was not completed, so nothing was added. You can try again.', tone: 'danger' },
+    'deposit-payment-closed': { text: 'That payment page has closed. Start a new payment if you still want to add funds.', tone: 'neutral' },
+};
+
+const toneClasses = {
+    success: 'border-success-200 bg-success-50 text-success-700',
+    neutral: 'border-neutral-200 bg-neutral-50 text-neutral-700',
+    danger: 'border-danger-text text-danger-text',
+};
+
+/** USD an amount in NPR buys at a rate in NPR per USD, rounded down to the cent. */
+function estimateUsd(amount: string, rate: string | null): string | null {
+    if (!rate || !/^\d+$/.test(amount.trim())) {
+        return null;
+    }
+
+    const usd = Math.floor((Number(amount.trim()) / Number(rate)) * 100) / 100;
+
+    return Number.isFinite(usd) && usd > 0 ? usd.toFixed(2) : null;
 }
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -77,8 +113,20 @@ function BalanceCard({ label, amount, hint }: { label: string; amount: MoneyAmou
     );
 }
 
-export default function Funds({ balances, methods, limits, maxProofKilobytes, canRequest, blockedReason, deposits }: FundsProps) {
+export default function Funds({
+    balances,
+    methods,
+    limits,
+    maxProofKilobytes,
+    canRequest,
+    blockedReason,
+    deposits,
+    quotedRate,
+    returnStatus,
+}: FundsProps) {
     const [cancellingId, setCancellingId] = useState<string | null>(null);
+    const [checkingId, setCheckingId] = useState<string | null>(null);
+    const online = useForm<{ method: string; amount: string }>({ method: methods[0]?.key ?? '', amount: '' });
     const [notice, setNotice] = useState<string | null>(null);
     const [fileInputKey, setFileInputKey] = useState(0);
     const { data, setData, post, processing, errors, reset } = useForm<{
@@ -94,8 +142,29 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
     });
 
     const selectedMethod = methods.find((method) => method.key === data.method);
-    const generalError = (errors as Record<string, string | undefined>).deposit;
+    const generalError = (errors as Record<string, string | undefined>).deposit ?? (online.errors as Record<string, string | undefined>).deposit;
     const currency = selectedMethod?.currency ?? 'NPR';
+    const returnMessage = returnStatus ? returnMessages[returnStatus] : undefined;
+    const estimate = estimateUsd(online.data.amount, quotedRate);
+
+    function selectMethod(key: string) {
+        setData('method', key);
+        online.setData('method', key);
+    }
+
+    function handleOnline(event: FormEvent) {
+        event.preventDefault();
+        setNotice(null);
+        // The server answers with the gateway's page, and Inertia leaves
+        // the app to open it.
+        online.post('/advertise/funds/online', { preserveScroll: true });
+    }
+
+    function handleCheck(id: string) {
+        setCheckingId(id);
+        setNotice(null);
+        router.post(`/advertise/funds/deposits/${id}/check`, {}, { preserveScroll: true, onFinish: () => setCheckingId(null) });
+    }
 
     function handleSubmit(event: FormEvent) {
         event.preventDefault();
@@ -133,7 +202,8 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
                 <div className="space-y-2">
                     <h1 className="text-h1 text-neutral-900">Funds</h1>
                     <p className="text-body text-neutral-600">
-                        Add money to your advertising balance. Send it to our wallet, then tell us the transaction ID and our team adds it.
+                        Add money to your advertising balance. Pay online and it is added as soon as the payment is confirmed, or send it to our
+                        wallet yourself and our team adds it.
                     </p>
                 </div>
 
@@ -141,6 +211,12 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
                     <BalanceCard label="Available" amount={balances.available} hint="Ready to fund new campaigns." />
                     <BalanceCard label="Reserved" amount={balances.reserved} hint="Set aside for your running campaigns." />
                 </div>
+
+                {returnMessage && !notice && (
+                    <p className={`text-body-sm rounded-md border px-4 py-3 ${toneClasses[returnMessage.tone]}`} role="status">
+                        {returnMessage.text}
+                    </p>
+                )}
 
                 {notice && (
                     <p className="text-body-sm rounded-md border border-success-200 bg-success-50 px-4 py-3 text-success-700" role="status">
@@ -155,7 +231,7 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
                 )}
 
                 {canRequest && methods.length > 0 ? (
-                    <form onSubmit={handleSubmit} className="max-w-lg space-y-4 rounded-lg border border-neutral-200 bg-white p-6">
+                    <div className="max-w-lg space-y-4 rounded-lg border border-neutral-200 bg-white p-6">
                         <h2 className="text-h4 text-neutral-900">Add funds</h2>
 
                         <div>
@@ -165,8 +241,8 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
                             <select
                                 id="method"
                                 value={data.method}
-                                onChange={(e) => setData('method', e.target.value)}
-                                aria-invalid={errors.method ? 'true' : undefined}
+                                onChange={(e) => selectMethod(e.target.value)}
+                                aria-invalid={errors.method || online.errors.method ? 'true' : undefined}
                                 className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
                             >
                                 {methods.map((method) => (
@@ -175,83 +251,135 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
                                     </option>
                                 ))}
                             </select>
-                            {errors.method && <p className="text-body-sm mt-1.5 text-danger-text">{errors.method}</p>}
+                            {(errors.method || online.errors.method) && (
+                                <p className="text-body-sm mt-1.5 text-danger-text">{errors.method ?? online.errors.method}</p>
+                            )}
                         </div>
 
-                        {selectedMethod?.account && (
-                            <div className="text-body-sm rounded-md bg-neutral-50 p-3 text-neutral-700" aria-label="Where to send the money">
-                                <p>
-                                    Send the money to {selectedMethod.label} account <span className="font-semibold">{selectedMethod.account}</span> (
-                                    {selectedMethod.accountName}), then fill in this form.
-                                </p>
-                                <p className="text-caption mt-1 text-neutral-500">
-                                    We add it to your balance in USD at the exchange rate on the day we check it.
-                                </p>
-                            </div>
+                        {selectedMethod?.online && (
+                            <form onSubmit={handleOnline} className="space-y-4" aria-label="Pay online">
+                                <div>
+                                    <label htmlFor="online-amount" className="text-label block text-neutral-700">
+                                        Amount to pay ({currency})
+                                    </label>
+                                    <input
+                                        id="online-amount"
+                                        type="text"
+                                        inputMode="numeric"
+                                        required
+                                        value={online.data.amount}
+                                        onChange={(e) => online.setData('amount', e.target.value)}
+                                        aria-invalid={online.errors.amount ? 'true' : undefined}
+                                        aria-describedby="online-amount-hint"
+                                        className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
+                                    />
+                                    <p id="online-amount-hint" className="text-caption mt-1.5 text-neutral-500">
+                                        Whole rupees, between {trimAmount(limits.minimum)} and {trimAmount(limits.maximumPerRequest)} {currency}.
+                                        {quotedRate && (
+                                            <>
+                                                {' '}
+                                                Today's rate is {quotedRate} {currency} per USD.
+                                            </>
+                                        )}
+                                    </p>
+                                    {estimate && (
+                                        <p className="text-body-sm mt-1.5 text-neutral-700" role="status">
+                                            You'll get {estimate} USD in your advertising balance.
+                                        </p>
+                                    )}
+                                    {online.errors.amount && <p className="text-body-sm mt-1.5 text-danger-text">{online.errors.amount}</p>}
+                                </div>
+                                <Button type="submit" isLoading={online.processing}>
+                                    Pay with {selectedMethod.label}
+                                </Button>
+                            </form>
                         )}
 
-                        <div>
-                            <label htmlFor="amount" className="text-label block text-neutral-700">
-                                Amount you sent ({currency})
-                            </label>
-                            <input
-                                id="amount"
-                                type="text"
-                                inputMode="decimal"
-                                required
-                                value={data.amount}
-                                onChange={(e) => setData('amount', e.target.value)}
-                                aria-invalid={errors.amount ? 'true' : undefined}
-                                aria-describedby="amount-hint"
-                                className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
-                            />
-                            <p id="amount-hint" className="text-caption mt-1.5 text-neutral-500">
-                                Between {trimAmount(limits.minimum)} and {trimAmount(limits.maximumPerRequest)} {currency} per deposit.
-                            </p>
-                            {errors.amount && <p className="text-body-sm mt-1.5 text-danger-text">{errors.amount}</p>}
-                        </div>
+                        {selectedMethod?.manual && (
+                            <form onSubmit={handleSubmit} className="space-y-4" aria-label="Send it yourself">
+                                {selectedMethod.online && (
+                                    <h3 className="text-label border-t border-neutral-200 pt-4 text-neutral-900">
+                                        Or send it to our wallet yourself
+                                    </h3>
+                                )}
 
-                        <div>
-                            <label htmlFor="reference" className="text-label block text-neutral-700">
-                                {selectedMethod?.referenceLabel ?? 'Transaction ID'}
-                            </label>
-                            <input
-                                id="reference"
-                                type="text"
-                                autoComplete="off"
-                                required
-                                value={data.reference}
-                                onChange={(e) => setData('reference', e.target.value)}
-                                aria-invalid={errors.reference ? 'true' : undefined}
-                                className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
-                            />
-                            {errors.reference && <p className="text-body-sm mt-1.5 text-danger-text">{errors.reference}</p>}
-                        </div>
+                                {selectedMethod?.account && (
+                                    <div className="text-body-sm rounded-md bg-neutral-50 p-3 text-neutral-700" aria-label="Where to send the money">
+                                        <p>
+                                            Send the money to {selectedMethod.label} account{' '}
+                                            <span className="font-semibold">{selectedMethod.account}</span> ({selectedMethod.accountName}), then fill
+                                            in this form.
+                                        </p>
+                                        <p className="text-caption mt-1 text-neutral-500">
+                                            We add it to your balance in USD at the exchange rate on the day we check it.
+                                        </p>
+                                    </div>
+                                )}
 
-                        <div>
-                            <label htmlFor="proof" className="text-label block text-neutral-700">
-                                Payment screenshot (optional)
-                            </label>
-                            <input
-                                key={fileInputKey}
-                                id="proof"
-                                type="file"
-                                accept="image/jpeg,image/png,image/webp"
-                                onChange={(e) => setData('proof', e.target.files?.[0] ?? null)}
-                                aria-invalid={errors.proof ? 'true' : undefined}
-                                aria-describedby="proof-hint"
-                                className="focus-ring mt-1.5 block w-full text-sm text-neutral-700"
-                            />
-                            <p id="proof-hint" className="text-caption mt-1.5 text-neutral-500">
-                                JPG, PNG or WebP, up to {Math.round(maxProofKilobytes / 1024)} MB. It helps us find your payment faster.
-                            </p>
-                            {errors.proof && <p className="text-body-sm mt-1.5 text-danger-text">{errors.proof}</p>}
-                        </div>
+                                <div>
+                                    <label htmlFor="amount" className="text-label block text-neutral-700">
+                                        Amount you sent ({currency})
+                                    </label>
+                                    <input
+                                        id="amount"
+                                        type="text"
+                                        inputMode="decimal"
+                                        required
+                                        value={data.amount}
+                                        onChange={(e) => setData('amount', e.target.value)}
+                                        aria-invalid={errors.amount ? 'true' : undefined}
+                                        aria-describedby="amount-hint"
+                                        className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
+                                    />
+                                    <p id="amount-hint" className="text-caption mt-1.5 text-neutral-500">
+                                        Between {trimAmount(limits.minimum)} and {trimAmount(limits.maximumPerRequest)} {currency} per deposit.
+                                    </p>
+                                    {errors.amount && <p className="text-body-sm mt-1.5 text-danger-text">{errors.amount}</p>}
+                                </div>
 
-                        <Button type="submit" isLoading={processing}>
-                            Send for review
-                        </Button>
-                    </form>
+                                <div>
+                                    <label htmlFor="reference" className="text-label block text-neutral-700">
+                                        {selectedMethod?.referenceLabel ?? 'Transaction ID'}
+                                    </label>
+                                    <input
+                                        id="reference"
+                                        type="text"
+                                        autoComplete="off"
+                                        required
+                                        value={data.reference}
+                                        onChange={(e) => setData('reference', e.target.value)}
+                                        aria-invalid={errors.reference ? 'true' : undefined}
+                                        className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
+                                    />
+                                    {errors.reference && <p className="text-body-sm mt-1.5 text-danger-text">{errors.reference}</p>}
+                                </div>
+
+                                <div>
+                                    <label htmlFor="proof" className="text-label block text-neutral-700">
+                                        Payment screenshot (optional)
+                                    </label>
+                                    <input
+                                        key={fileInputKey}
+                                        id="proof"
+                                        type="file"
+                                        accept="image/jpeg,image/png,image/webp"
+                                        onChange={(e) => setData('proof', e.target.files?.[0] ?? null)}
+                                        aria-invalid={errors.proof ? 'true' : undefined}
+                                        aria-describedby="proof-hint"
+                                        className="focus-ring mt-1.5 block w-full text-sm text-neutral-700"
+                                    />
+                                    <p id="proof-hint" className="text-caption mt-1.5 text-neutral-500">
+                                        JPG, PNG or WebP, up to {Math.round(maxProofKilobytes / 1024)} MB. It helps us find your payment faster.
+                                    </p>
+                                    {errors.proof && <p className="text-body-sm mt-1.5 text-danger-text">{errors.proof}</p>}
+                                </div>
+
+                                <Button type="submit" isLoading={processing}>
+                                    Send for review
+                                </Button>
+                            </form>
+                        )}
+                    </div>
                 ) : (
                     <p className="text-body max-w-lg rounded-lg border border-neutral-200 bg-white p-6 text-neutral-600">
                         {blockedReason ?? 'Adding funds is not available right now.'}
@@ -277,7 +405,19 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
                                             {item.statusLabel} &middot; sent {formatDate(item.requestedAt)}
                                             {item.approvedAt && <> &middot; added {formatDate(item.approvedAt)}</>}
                                         </p>
-                                        <p className="text-caption text-neutral-500">Transaction ID: {item.reference}</p>
+                                        {item.online ? (
+                                            <p className="text-caption text-neutral-500">
+                                                Paid online &middot; order {item.reference}
+                                                {item.status === 'awaiting_payment' && item.quotedRate && (
+                                                    <>
+                                                        {' '}
+                                                        &middot; at {item.quotedRate} {item.currency} per USD
+                                                    </>
+                                                )}
+                                            </p>
+                                        ) : (
+                                            <p className="text-caption text-neutral-500">Transaction ID: {item.reference}</p>
+                                        )}
                                         {item.credited && (
                                             <p className="text-body-sm text-success-700">
                                                 Added {item.credited.formatted} {item.credited.currency}
@@ -291,16 +431,36 @@ export default function Funds({ balances, methods, limits, maxProofKilobytes, ca
                                         )}
                                         {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
                                     </div>
-                                    {item.canCancel && (
-                                        <Button
-                                            variant="secondary"
-                                            size="sm"
-                                            isLoading={cancellingId === item.id}
-                                            onClick={() => handleCancel(item.id)}
-                                        >
-                                            Cancel
-                                        </Button>
-                                    )}
+                                    <div className="flex flex-wrap gap-2">
+                                        {item.payUrl && (
+                                            <a
+                                                href={item.payUrl}
+                                                className="focus-ring text-body-sm rounded-md border border-neutral-300 px-3 py-1.5 text-neutral-900"
+                                            >
+                                                Continue payment
+                                            </a>
+                                        )}
+                                        {item.canCheck && (
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
+                                                isLoading={checkingId === item.id}
+                                                onClick={() => handleCheck(item.id)}
+                                            >
+                                                Check payment
+                                            </Button>
+                                        )}
+                                        {item.canCancel && (
+                                            <Button
+                                                variant="secondary"
+                                                size="sm"
+                                                isLoading={cancellingId === item.id}
+                                                onClick={() => handleCancel(item.id)}
+                                            >
+                                                Cancel
+                                            </Button>
+                                        )}
+                                    </div>
                                 </li>
                             ))}
                         </ul>

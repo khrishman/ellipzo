@@ -20,14 +20,17 @@ use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * The staff deposit queue. Viewing (and opening proof screenshots) needs
+ * The staff deposit queue. "open" is what needs staff (pending and
+ * being checked); online payments still with the gateway are under
+ * "awaiting_payment", and staff can ask the gateway again about any
+ * online deposit that isn't settled. Viewing (and opening proof screenshots) needs
  * deposits.review; claiming, approving and rejecting need
  * deposits.approve (routes/admin.php), and DepositService re-checks that
  * permission itself.
  */
 final class DepositQueueController extends Controller
 {
-    private const array FILTERS = ['open', 'approved', 'rejected', 'cancelled', 'all'];
+    private const array FILTERS = ['open', 'awaiting_payment', 'approved', 'failed', 'rejected', 'cancelled', 'all'];
 
     public function __construct(
         private readonly DepositService $deposits,
@@ -70,6 +73,17 @@ final class DepositQueueController extends Controller
             $request->filled('received_amount') ? $request->string('received_amount')->toString() : null,
             $request->filled('exchange_rate') ? $request->string('exchange_rate')->toString() : null,
         ), 'deposit-approved');
+    }
+
+    /**
+     * Asks the gateway again about an online deposit. Credits it if the
+     * gateway now confirms the payment.
+     */
+    public function check(Request $request, DepositRequest $deposit): RedirectResponse
+    {
+        abort_unless($deposit->isOnline(), 404);
+
+        return $this->attempt(fn () => $this->deposits->checkOnline($deposit, $request->user()), 'deposit-checked');
     }
 
     public function reject(RejectDepositRequest $request, DepositRequest $deposit): RedirectResponse

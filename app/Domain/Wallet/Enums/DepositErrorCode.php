@@ -30,6 +30,8 @@ enum DepositErrorCode: string
     case RateRequired = 'rate_required';
     case CreditTooSmall = 'credit_too_small';
     case InvalidReason = 'invalid_reason';
+    case WholeRupeesOnly = 'whole_rupees_only';
+    case GatewayUnavailable = 'gateway_unavailable';
 
     public function message(): string
     {
@@ -53,6 +55,8 @@ enum DepositErrorCode: string
             self::RateRequired => 'No default exchange rate is set. Enter the rate to use.',
             self::CreditTooSmall => 'At this rate the deposit is worth less than 0.01 USD.',
             self::InvalidReason => 'Give a short reason (up to 255 characters) - the advertiser will see it.',
+            self::WholeRupeesOnly => 'Online payments take whole rupees, like 5000.',
+            self::GatewayUnavailable => 'We couldn\'t open the payment page just now, and nothing was charged. Please try again in a few minutes.',
         };
     }
 }

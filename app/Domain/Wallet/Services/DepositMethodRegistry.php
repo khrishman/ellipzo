@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services;
 
+use App\Domain\Wallet\Contracts\DepositGateway;
 use App\Domain\Wallet\Data\DepositMethod;
 
 /**
  * Reads the configurable list of deposit methods. A method that is
  * disabled or not yet set up can't be chosen for a new deposit, but a
- * deposit already made with it can still be approved or rejected.
+ * deposit already made with it can still be approved, rejected or checked
+ * with its gateway.
  */
 final class DepositMethodRegistry
 {
@@ -28,15 +30,61 @@ final class DepositMethodRegistry
     }
 
     /**
+     * Methods an advertiser can use for a new deposit, one way or the
+     * other.
+     *
      * @return array<string, DepositMethod>
      */
     public function available(): array
     {
-        return array_filter($this->all(), fn (DepositMethod $method): bool => $method->isAvailable());
+        return array_filter($this->all(), fn (DepositMethod $method): bool => $method->acceptsManual() || $this->acceptsOnline($method));
     }
 
     public function find(string $key): ?DepositMethod
     {
         return $this->all()[$key] ?? null;
+    }
+
+    /**
+     * Whether a new online payment can start with this method now: online
+     * switched on, the gateway ready, and a rate to quote.
+     */
+    public function acceptsOnline(DepositMethod $method): bool
+    {
+        if (! $method->wantsOnline() || $this->quotedRate() === null) {
+            return false;
+        }
+
+        return $this->gatewayFor($method)?->isReady() === true;
+    }
+
+    /**
+     * The gateway class for a method, whether or not online payment is
+     * switched on now - a deposit started earlier can still be checked.
+     */
+    public function gatewayFor(DepositMethod $method): ?DepositGateway
+    {
+        if ($method->gateway === null) {
+            return null;
+        }
+
+        $gateway = app($method->gateway);
+
+        return $gateway instanceof DepositGateway ? $gateway : null;
+    }
+
+    /**
+     * The configured NPR-per-USD rate as a normalised string, or null when
+     * none (or an invalid one) is set.
+     */
+    public function quotedRate(): ?string
+    {
+        $configured = config('deposits.npr_per_usd');
+
+        if ($configured === null || trim((string) $configured) === '') {
+            return null;
+        }
+
+        return DepositService::parseRate((string) $configured)[0] ?? null;
     }
 }

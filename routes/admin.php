@@ -111,6 +111,10 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
         ->middleware('permission:deposits.approve')
         ->name('deposits.approve');
 
+    Route::post('/deposits/{deposit}/check', [DepositQueueController::class, 'check'])
+        ->middleware(['permission:deposits.approve', 'throttle:30,1'])
+        ->name('deposits.check');
+
     Route::post('/deposits/{deposit}/reject', [DepositQueueController::class, 'reject'])
         ->middleware('permission:deposits.approve')
         ->name('deposits.reject');

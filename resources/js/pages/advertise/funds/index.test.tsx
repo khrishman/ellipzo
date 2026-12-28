@@ -35,7 +35,8 @@ const baseProps = {
         {
             key: 'esewa',
             label: 'eSewa',
-            mode: 'manual' as const,
+            manual: true,
+            online: false,
             currency: 'NPR',
             account: '9800000001',
             accountName: 'Ellipzo',
@@ -44,7 +45,8 @@ const baseProps = {
         {
             key: 'khalti',
             label: 'Khalti',
-            mode: 'manual' as const,
+            manual: true,
+            online: false,
             currency: 'NPR',
             account: '9800000002',
             accountName: 'Ellipzo',
@@ -56,7 +58,14 @@ const baseProps = {
     canRequest: true,
     blockedReason: null,
     deposits: [],
+    quotedRate: '133.5000',
+    returnStatus: null,
 };
+
+const onlineMethods = [
+    { ...baseProps.methods[0], online: true },
+    { ...baseProps.methods[1], online: true, manual: false, account: null },
+];
 
 const depositItem = (overrides: Record<string, unknown> = {}) => ({
     id: '01jdep',
@@ -73,6 +82,11 @@ const depositItem = (overrides: Record<string, unknown> = {}) => ({
     credited: null,
     rejectionReason: null,
     canCancel: true,
+    online: false,
+    quotedRate: null,
+    paymentExpiresAt: null,
+    canCheck: false,
+    payUrl: null,
     ...overrides,
 });
 
@@ -155,5 +169,59 @@ describe('Funds page', () => {
         expect(screen.getByText(/Added 100\.00 USD for 13350\.00 NPR at 133\.5000 NPR per USD/)).toBeInTheDocument();
         expect(screen.getByText('Reason: Not found in our wallet.')).toBeInTheDocument();
         expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    });
+
+    it('pays online with the method and a whole-rupee amount, and shows the USD it buys', async () => {
+        const user = userEvent.setup();
+        render(<Funds {...baseProps} methods={onlineMethods} />);
+
+        await user.type(screen.getByLabelText('Amount to pay (NPR)'), '1335');
+        expect(screen.getByText("You'll get 10.00 USD in your advertising balance.")).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Pay with eSewa' }));
+
+        expect(mockPost).toHaveBeenCalledWith('/advertise/funds/online', { method: 'esewa', amount: '1335' }, expect.any(Object));
+        expect(screen.getByText('Or send it to our wallet yourself')).toBeInTheDocument();
+    });
+
+    it('offers only online payment for a method with no manual account', async () => {
+        const user = userEvent.setup();
+        render(<Funds {...baseProps} methods={onlineMethods} />);
+
+        await user.selectOptions(screen.getByLabelText('Pay with'), 'khalti');
+
+        expect(screen.getByRole('button', { name: 'Pay with Khalti' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /send for review/i })).not.toBeInTheDocument();
+    });
+
+    it('lets the advertiser continue or check an online payment that is still waiting', async () => {
+        const user = userEvent.setup();
+        render(
+            <Funds
+                {...baseProps}
+                returnStatus="deposit-waiting"
+                deposits={[
+                    depositItem({
+                        online: true,
+                        status: 'awaiting_payment',
+                        statusLabel: 'Waiting for payment',
+                        reference: '01JORDER',
+                        quotedRate: '133.5000',
+                        canCancel: false,
+                        canCheck: true,
+                        payUrl: '/advertise/funds/deposits/01jdep/pay',
+                    }),
+                ]}
+            />,
+        );
+
+        expect(screen.getByText(/waiting for the payment to be confirmed/)).toBeInTheDocument();
+        expect(screen.getByText(/Paid online · order 01JORDER/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Continue payment' })).toHaveAttribute('href', '/advertise/funds/deposits/01jdep/pay');
+        expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Check payment' }));
+
+        expect(mockRouterPost).toHaveBeenCalledWith('/advertise/funds/deposits/01jdep/check', {}, expect.any(Object));
     });
 });
