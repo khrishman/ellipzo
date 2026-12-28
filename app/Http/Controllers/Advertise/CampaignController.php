@@ -11,6 +11,7 @@ use App\Domain\Campaign\Models\CampaignSubmission;
 use App\Domain\Campaign\Services\CampaignEligibility;
 use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\CampaignService;
+use App\Domain\Campaign\Services\PlatformFeePolicy;
 use App\Domain\Wallet\Services\LedgerBalanceReader;
 use App\Domain\Wallet\Services\WalletAccountProvisioner;
 use App\Http\Controllers\Controller;
@@ -34,6 +35,7 @@ final class CampaignController extends Controller
         private readonly CampaignPresenter $presenter,
         private readonly WalletAccountProvisioner $provisioner,
         private readonly LedgerBalanceReader $balances,
+        private readonly PlatformFeePolicy $fees,
     ) {}
 
     public function index(Request $request): Response
@@ -193,14 +195,21 @@ final class CampaignController extends Controller
     }
 
     /**
-     * @return array<string, string|int>
+     * @return array<string, mixed>
      */
     private function limits(): array
     {
+        $fee = $this->fees->current();
+
         return [
             'minReward' => (string) config('campaigns.min_reward'),
             'maxReward' => (string) config('campaigns.max_reward'),
             'maxSlots' => (int) config('campaigns.max_slots'),
+            'platformFee' => [
+                'basisPoints' => $fee->basisPoints,
+                'percent' => $fee->percent(),
+                'mode' => $fee->mode->value,
+            ],
         ];
     }
 }

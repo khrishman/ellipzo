@@ -13,6 +13,11 @@ export interface CampaignSummary {
     status: CampaignStatus;
     statusLabel: string;
     reward: MoneyAmount;
+    workerReward: MoneyAmount;
+    platformFee: MoneyAmount;
+    platformFeePercent: string;
+    platformFeeMode: 'on_top' | 'from_reward';
+    costPerTask: MoneyAmount;
     budget: MoneyAmount;
     spent: MoneyAmount;
     slots: number;
@@ -66,6 +71,7 @@ export interface ReviewSubmission {
     status: SubmissionStatus;
     statusLabel: string;
     reward: MoneyAmount;
+    platformFee: MoneyAmount;
     proofText: string;
     proofUrl: string | null;
     worker: { username: string | null; name: string | null; email: string | null };

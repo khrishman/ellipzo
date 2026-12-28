@@ -82,6 +82,8 @@ final class SubmissionService
                 $submission->proof_text = trim($proofText);
                 $submission->proof_url = $proofUrl !== null && trim($proofUrl) !== '' ? trim($proofUrl) : null;
                 $submission->reward_atomic = $locked->reward_atomic;
+                $submission->worker_amount_atomic = $locked->workerReward()->atomic();
+                $submission->platform_fee_atomic = $locked->platform_fee_atomic;
                 $submission->save();
 
                 $locked->slots_claimed++;
@@ -145,7 +147,8 @@ final class SubmissionService
 
             // While the campaign runs, the freed slot keeps its share of the
             // reservation for the next worker. Once it has finished, nobody
-            // can take the slot, so its reward goes back to the advertiser.
+            // can take the slot, so its reward and fee go back to the
+            // advertiser. Fees are only ever taken on approved tasks.
             if ($campaign->status === CampaignStatus::Finished) {
                 $this->ledger->releaseRejectedReward($campaign, $locked, $reviewer);
             }
@@ -280,6 +283,8 @@ final class SubmissionService
             'campaign_id' => $submission->campaign_id,
             'worker_id' => $submission->worker_id,
             'reward_atomic' => (string) $submission->reward_atomic,
+            'worker_amount_atomic' => (string) $submission->worker_amount_atomic,
+            'platform_fee_atomic' => (string) $submission->platform_fee_atomic,
         ];
     }
 

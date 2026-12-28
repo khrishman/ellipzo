@@ -91,6 +91,12 @@ export default function AdminCampaignShow({ campaign, advertiserBalance, balance
                         <dd className="text-body font-medium text-neutral-900">{formatMoney(campaign.reward)}</dd>
                     </div>
                     <div>
+                        <dt className="text-caption text-neutral-500">Ellipzo fee each</dt>
+                        <dd className="text-body font-medium text-neutral-900">
+                            {formatMoney(campaign.platformFee)} ({campaign.platformFeePercent}%)
+                        </dd>
+                    </div>
+                    <div>
                         <dt className="text-caption text-neutral-500">Slots</dt>
                         <dd className="text-body font-medium text-neutral-900">{campaign.slots}</dd>
                     </div>

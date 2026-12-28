@@ -114,6 +114,12 @@ export default function CampaignShow({ campaign, actions, submissions }: Campaig
                         <dd className="text-body font-medium text-neutral-900">{formatMoney(campaign.reward)}</dd>
                     </div>
                     <div>
+                        <dt className="text-caption text-neutral-500">Ellipzo fee each</dt>
+                        <dd className="text-body font-medium text-neutral-900">
+                            {formatMoney(campaign.platformFee)} ({campaign.platformFeePercent}%)
+                        </dd>
+                    </div>
+                    <div>
                         <dt className="text-caption text-neutral-500">Budget</dt>
                         <dd className="text-body font-medium text-neutral-900">{formatMoney(campaign.budget)}</dd>
                     </div>

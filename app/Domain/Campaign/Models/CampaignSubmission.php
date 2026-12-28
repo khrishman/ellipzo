@@ -24,6 +24,8 @@ use Illuminate\Support\Carbon;
  * @property string $proof_text
  * @property string|null $proof_url
  * @property int $reward_atomic
+ * @property int $worker_amount_atomic
+ * @property int $platform_fee_atomic
  * @property int|null $reviewed_by
  * @property Carbon|null $reviewed_at
  * @property string|null $rejection_reason
@@ -40,6 +42,8 @@ class CampaignSubmission extends Model
         return [
             'status' => SubmissionStatus::class,
             'reward_atomic' => 'integer',
+            'worker_amount_atomic' => 'integer',
+            'platform_fee_atomic' => 'integer',
             'reviewed_at' => 'datetime',
             'available_at' => 'datetime',
             'matured_at' => 'datetime',
@@ -61,8 +65,27 @@ class CampaignSubmission extends Model
         return $this->belongsTo(User::class, 'reviewed_by');
     }
 
+    /** The reward the campaign advertised when the worker submitted. */
     public function reward(): Money
     {
         return Money::fromAtomic($this->reward_atomic, Currency::USD);
+    }
+
+    /** What the worker is credited when this submission is approved. */
+    public function workerAmount(): Money
+    {
+        return Money::fromAtomic($this->worker_amount_atomic, Currency::USD);
+    }
+
+    /** Ellipzo's fee on this submission once approved. */
+    public function platformFee(): Money
+    {
+        return Money::fromAtomic($this->platform_fee_atomic, Currency::USD);
+    }
+
+    /** What approving this submission takes from the campaign budget. */
+    public function cost(): Money
+    {
+        return $this->workerAmount()->add($this->platformFee());
     }
 }

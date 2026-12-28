@@ -19,6 +19,7 @@ const SUBMISSION: ReviewSubmission = {
     status: 'pending',
     statusLabel: 'Waiting for review',
     reward: { atomic: '500000', formatted: '0.50', currency: 'USD' },
+    platformFee: { atomic: '50000', formatted: '0.05', currency: 'USD' },
     proofText: 'I followed as @ram',
     proofUrl: 'https://example.com/shot.png',
     worker: { username: 'ram', name: null, email: null },
