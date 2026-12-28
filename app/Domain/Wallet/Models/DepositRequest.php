@@ -18,8 +18,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use LogicException;
 
 /**
- * An advertiser's request to add money to advertising_available after
- * paying Ellipzo's wallet by hand. DepositService is the only intended
+ * An advertiser's request to add money to advertising_available, either
+ * after paying Ellipzo's wallet by hand (manual) or on a payment gateway's
+ * own page (automatic). DepositService is the only intended
  * write path - the creating()/updating() guards below enforce that at the
  * model layer, the same way WithdrawalRequest does. Rows are never deleted.
  */
@@ -38,12 +39,32 @@ class DepositRequest extends Model
         'reference_key',
         'proof_path',
         'correlation_id',
+        'quoted_rate',
         'created_at',
     ];
 
+    /** Written once, then never changed. */
+    private const array WRITE_ONCE_FIELDS = [
+        'received_amount_minor',
+        'exchange_rate',
+        'exchange_rate_source',
+        'credited_amount_atomic',
+        'credit_transaction_id',
+        'gateway_token',
+        'gateway_transaction_id',
+        'gateway_reference_key',
+    ];
+
     private const array ALLOWED_TRANSITIONS = [
-        'pending' => ['processing', 'rejected', 'cancelled'],
+        'pending' => ['processing', 'approved', 'rejected', 'cancelled'],
         'processing' => ['approved', 'rejected'],
+        // Online only: the gateway confirms it (approved), says it was
+        // cancelled or expired (failed), or leaves it unclear and staff
+        // take over (pending).
+        'awaiting_payment' => ['approved', 'failed', 'pending'],
+        // A payment the gateway confirms after all, or one staff need to
+        // look at, can still leave failed.
+        'failed' => ['approved', 'pending'],
         'approved' => [],
         'rejected' => [],
         'cancelled' => [],
@@ -61,7 +82,16 @@ class DepositRequest extends Model
             'approved_at' => 'datetime',
             'rejected_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'gateway_checked_at' => 'datetime',
+            'gateway_check_count' => 'integer',
+            'payment_expires_at' => 'datetime',
+            'failed_at' => 'datetime',
         ];
+    }
+
+    public function isOnline(): bool
+    {
+        return $this->deposit_mode === DepositMode::Automatic;
     }
 
     public function creditedAmount(): ?Money
@@ -91,8 +121,10 @@ class DepositRequest extends Model
                 throw new LedgerInvariantViolationException('Deposit requests can only be created through DepositService.');
             }
 
-            if ($model->status !== DepositStatus::Pending) {
-                throw new LedgerInvariantViolationException('A new deposit request must start as pending.');
+            $expected = $model->deposit_mode === DepositMode::Automatic ? DepositStatus::AwaitingPayment : DepositStatus::Pending;
+
+            if ($model->status !== $expected) {
+                throw new LedgerInvariantViolationException('A new deposit request must start as pending, or awaiting payment when paid online.');
             }
         });
 
@@ -106,10 +138,9 @@ class DepositRequest extends Model
                     throw new LedgerInvariantViolationException('This field on a deposit request cannot be changed.');
                 }
 
-                // The approval figures and credit link are written once.
-                if (in_array($field, ['received_amount_minor', 'exchange_rate', 'exchange_rate_source', 'credited_amount_atomic', 'credit_transaction_id'], true)
-                    && $model->getOriginal($field) !== null
-                ) {
+                // The approval figures, credit link and gateway ids are
+                // written once.
+                if (in_array($field, self::WRITE_ONCE_FIELDS, true) && $model->getOriginal($field) !== null) {
                     throw new LedgerInvariantViolationException('A recorded deposit credit cannot be changed.');
                 }
             }
@@ -120,6 +151,11 @@ class DepositRequest extends Model
 
                 if (! in_array($model->status->value, $allowed, true)) {
                     throw new LedgerInvariantViolationException('This deposit status change is not permitted.');
+                }
+
+                // Only a gateway confirmation can skip the staff claim.
+                if ($from === DepositStatus::Pending && $model->status === DepositStatus::Approved && $model->deposit_mode !== DepositMode::Automatic) {
+                    throw new LedgerInvariantViolationException('A manual deposit must be claimed before it is approved.');
                 }
             }
 
@@ -136,13 +172,23 @@ class DepositRequest extends Model
         $fail = fn (string $message) => throw new LedgerInvariantViolationException($message);
         $hasCredit = $model->credit_transaction_id !== null || $model->credited_amount_atomic !== null;
 
+        $online = $model->deposit_mode === DepositMode::Automatic;
+
+        // A manual deposit is approved by a staff member; an online one
+        // either by staff or by the gateway's own confirmation.
+        $hasApprover = $model->processed_by !== null || ($online && $model->gateway_transaction_id !== null);
+
         match ($model->status) {
             DepositStatus::Pending => $hasCredit ? $fail('A pending deposit cannot carry a credit.') : null,
             DepositStatus::Processing => $hasCredit || $model->claimed_by === null || $model->claimed_at === null
                 ? $fail('A processing deposit must record who claimed it and carry no credit.') : null,
+            DepositStatus::AwaitingPayment => $hasCredit || ! $online
+                ? $fail('Only an online deposit can wait for payment, and it carries no credit.') : null,
+            DepositStatus::Failed => $hasCredit || ! $online || $model->failed_at === null
+                ? $fail('A failed online deposit must record when it failed and carry no credit.') : null,
             DepositStatus::Approved => $model->credit_transaction_id === null || $model->credited_amount_atomic === null
                 || $model->received_amount_minor === null || $model->exchange_rate === null || $model->exchange_rate_source === null
-                || $model->approved_at === null || $model->processed_by === null || $model->rejection_reason !== null
+                || $model->approved_at === null || ! $hasApprover || $model->rejection_reason !== null
                 ? $fail('An approved deposit must carry its credit, rate and approver.') : null,
             DepositStatus::Rejected => $hasCredit || $model->rejection_reason === null || $model->rejected_at === null || $model->processed_by === null
                 ? $fail('A rejected deposit must carry its reason and no credit.') : null,

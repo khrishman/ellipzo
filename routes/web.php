@@ -10,6 +10,7 @@ use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Notification\NotificationController;
+use App\Http\Controllers\Payment\OnlineDepositReturnController;
 use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\NotificationPreferenceController;
 use App\Http\Controllers\Settings\ProfileController;
@@ -47,6 +48,14 @@ Route::get('/r/{code}', [ReferralController::class, 'visit'])
     ->middleware('throttle:60,1')
     ->name('referrals.visit');
 
+// Where eSewa and Khalti send an advertiser back after an online payment.
+// No sign-in needed: the visit only triggers a server-to-server check with
+// the gateway (see OnlineDepositReturnController).
+Route::get('/payments/deposits/{deposit}/{outcome}', OnlineDepositReturnController::class)
+    ->whereIn('outcome', ['success', 'failure'])
+    ->middleware('throttle:30,1')
+    ->name('deposits.online.return');
+
 // Order matters: auth -> account-status restriction -> email verification,
 // so a suspended/closed user gets the restriction response even if they
 // are also unverified - verified via reflection on the live middleware
@@ -79,10 +88,14 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
         Route::post('/campaigns/{campaign}/finish', [CampaignController::class, 'finish'])->name('campaigns.finish');
 
-        // Funds: add money by manual deposit (staff confirm it) and see
-        // deposit history. Deposit routes answer 404 for anyone but the owner.
+        // Funds: add money online (eSewa / Khalti checkout) or by manual
+        // deposit (staff confirm it), and see deposit history. Deposit
+        // routes answer 404 for anyone but the owner.
         Route::get('/funds', [DepositController::class, 'index'])->name('funds.index');
         Route::post('/funds/deposits', [DepositController::class, 'store'])->middleware('throttle:10,1')->name('funds.store');
+        Route::post('/funds/online', [DepositController::class, 'startOnline'])->middleware('throttle:10,1')->name('funds.online');
+        Route::get('/funds/deposits/{deposit}/pay', [DepositController::class, 'pay'])->middleware('throttle:20,1')->name('funds.pay');
+        Route::post('/funds/deposits/{deposit}/check', [DepositController::class, 'check'])->middleware('throttle:6,1')->name('funds.check');
         Route::post('/funds/deposits/{deposit}/cancel', [DepositController::class, 'cancel'])->middleware('throttle:10,1')->name('funds.cancel');
 
         Route::get('/reviews', [SubmissionReviewController::class, 'index'])->name('reviews.index');

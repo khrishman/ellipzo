@@ -29,6 +29,25 @@ trait BuildsDepositFixtures
         Config::set('deposits.limits.max_open_per_user', 3);
     }
 
+    /**
+     * Switches online payment on for both methods: eSewa with its
+     * published test merchant (the config default) and Khalti with a
+     * made-up sandbox key. Gateways are faked with Http::fake in tests.
+     */
+    protected function configureOnlineDeposits(): void
+    {
+        Config::set('deposits.methods.esewa.online', true);
+        Config::set('deposits.methods.khalti.online', true);
+        Config::set('deposits.gateways.esewa.environment', 'test');
+        Config::set('deposits.gateways.esewa.product_code', 'EPAYTEST');
+        Config::set('deposits.gateways.esewa.secret_key', '8gBm/:&EnhH.1/q');
+        Config::set('deposits.gateways.khalti.environment', 'test');
+        Config::set('deposits.gateways.khalti.secret_key', 'test_sandbox_key');
+        Config::set('deposits.online.expires_minutes', 60);
+        Config::set('deposits.online.recheck_minutes', 5);
+        Config::set('deposits.online.review_after_hours', 24);
+    }
+
     protected function enableCountryForDeposits(string $code = 'NP', bool $depositsEnabled = true, bool $advertisingEnabled = true): void
     {
         Country::query()->firstOrCreate(['code' => $code], ['name' => 'Test Country '.$code]);

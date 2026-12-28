@@ -37,6 +37,14 @@ const item = (overrides: Record<string, unknown> = {}) => ({
     reference: 'ABC12345',
     status: 'pending' as const,
     statusLabel: 'Waiting for review',
+    online: false,
+    quotedRate: null,
+    paymentExpiresAt: null,
+    gatewayStatus: null,
+    gatewayCheckedAt: null,
+    gatewayTransactionId: null,
+    reviewReason: null,
+    canCheck: false,
     requestedAt: '2026-12-27T04:00:00Z',
     approvedAt: null,
     hasProof: false,
@@ -99,6 +107,47 @@ describe('Deposit queue', () => {
         await user.click(screen.getByRole('button', { name: /reject deposit/i }));
 
         expect(mockPost).toHaveBeenCalledWith('/admin/deposits/01jdep/reject', { reason: 'Not found in our wallet.' });
+    });
+
+    it('shows an online payment handed to staff and asks the provider again', async () => {
+        const user = userEvent.setup();
+        render(
+            <DepositQueue
+                {...baseProps}
+                deposits={[
+                    item({
+                        online: true,
+                        mode: 'automatic',
+                        reference: '01JORDER',
+                        gatewayStatus: 'PENDING',
+                        reviewReason: 'The provider had not confirmed this payment after 24 hours.',
+                        canCheck: true,
+                    }),
+                ]}
+            />,
+        );
+
+        expect(screen.getByText(/paid online, order 01JORDER/)).toBeInTheDocument();
+        expect(screen.getByText(/eSewa says: PENDING/)).toBeInTheDocument();
+        expect(screen.getByText(/had not confirmed this payment/)).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Check with eSewa' }));
+
+        expect(mockRouterPost).toHaveBeenCalledWith('/admin/deposits/01jdep/check', {}, expect.any(Object));
+    });
+
+    it('approves an online payment at the rate the advertiser was quoted', async () => {
+        const user = userEvent.setup();
+        render(
+            <DepositQueue
+                {...baseProps}
+                deposits={[item({ online: true, status: 'processing', claimedBy: 'You', claimedByViewer: true, quotedRate: '140.0000' })]}
+            />,
+        );
+
+        await user.click(screen.getByRole('button', { name: 'Approve' }));
+
+        expect(screen.getByLabelText('Exchange rate (NPR per 1 USD)')).toHaveValue('140.0000');
     });
 
     it('links the screenshot and warns about earlier rejections', () => {

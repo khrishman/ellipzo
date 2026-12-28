@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Data;
 
 use App\Domain\Wallet\Contracts\DepositGateway;
-use App\Domain\Wallet\Enums\DepositMode;
 use InvalidArgumentException;
 
 /**
  * One configured deposit method (config/deposits.php). Validated on
  * construction so a typo in config fails loudly instead of producing a
  * half-working method.
+ *
+ * A method can be paid by hand (manual: Ellipzo's account is shown and
+ * staff confirm the payment) and/or online through its gateway. Whether
+ * the online way is really usable also depends on the gateway's keys and
+ * the exchange rate, which DepositMethodRegistry checks.
  */
 final readonly class DepositMethod
 {
@@ -21,8 +25,9 @@ final readonly class DepositMethod
     public function __construct(
         public string $key,
         public string $label,
-        public DepositMode $mode,
         public bool $enabled,
+        public bool $manualEnabled,
+        public bool $onlineEnabled,
         public string $currency,
         public ?string $account,
         public string $accountName,
@@ -58,8 +63,9 @@ final readonly class DepositMethod
         return new self(
             key: $key,
             label: (string) ($config['label'] ?? $key),
-            mode: DepositMode::from((string) ($config['mode'] ?? '')),
             enabled: (bool) ($config['enabled'] ?? false),
+            manualEnabled: (bool) ($config['manual'] ?? true),
+            onlineEnabled: (bool) ($config['online'] ?? false),
             currency: (string) ($config['currency'] ?? 'NPR'),
             account: $account === '' ? null : $account,
             accountName: (string) ($config['account_name'] ?? 'Ellipzo'),
@@ -70,22 +76,22 @@ final readonly class DepositMethod
     }
 
     /**
-     * Whether an advertiser can start a new deposit with this method now.
-     * A manual method needs Ellipzo's receiving account so the advertiser
-     * knows where to pay. An automatic method needs a gateway, and even
-     * then the gateway flow isn't wired into requests yet, so it stays
-     * unavailable until it is.
+     * Whether an advertiser can send a new manual deposit with this
+     * method: it needs Ellipzo's receiving account so they know where to
+     * pay.
      */
-    public function isAvailable(): bool
+    public function acceptsManual(): bool
     {
-        if (! $this->enabled) {
-            return false;
-        }
+        return $this->enabled && $this->manualEnabled && $this->account !== null;
+    }
 
-        return match ($this->mode) {
-            DepositMode::Manual => $this->account !== null,
-            DepositMode::Automatic => false,
-        };
+    /**
+     * Whether online payment is switched on for this method. The registry
+     * adds the checks that need the gateway and the exchange rate.
+     */
+    public function wantsOnline(): bool
+    {
+        return $this->enabled && $this->onlineEnabled && $this->gateway !== null;
     }
 
     public function acceptsReference(string $reference): bool
@@ -102,16 +108,18 @@ final readonly class DepositMethod
     }
 
     /**
-     * @return array{key: string, label: string, mode: string, currency: string, account: string|null, accountName: string, referenceLabel: string}
+     * @return array{key: string, label: string, currency: string, manual: bool, account: string|null, accountName: string, referenceLabel: string}
      */
     public function toArray(): array
     {
+        $manual = $this->acceptsManual();
+
         return [
             'key' => $this->key,
             'label' => $this->label,
-            'mode' => $this->mode->value,
             'currency' => $this->currency,
-            'account' => $this->account,
+            'manual' => $manual,
+            'account' => $manual ? $this->account : null,
             'accountName' => $this->accountName,
             'referenceLabel' => $this->referenceLabel,
         ];

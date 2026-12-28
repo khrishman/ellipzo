@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Enums;
 
 /**
- * How a deposit method's money reaches Ellipzo. Manual methods (eSewa and
- * Khalti at launch) are confirmed by finance staff against the merchant
- * wallet. Automatic methods need a DepositGateway implementation, and none
- * exists yet.
+ * How one deposit reached Ellipzo. Manual: the advertiser paid Ellipzo's
+ * wallet by hand and finance staff confirmed it. Automatic: the advertiser
+ * paid on the gateway's own page (eSewa ePay or Khalti web checkout) and
+ * the gateway confirmed it server to server. A method can offer both.
  */
 enum DepositMode: string
 {

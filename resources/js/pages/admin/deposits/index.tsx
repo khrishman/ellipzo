@@ -19,8 +19,16 @@ interface QueueItem {
     amount: string;
     currency: string;
     reference: string;
-    status: 'pending' | 'processing' | 'approved' | 'rejected' | 'cancelled';
+    status: 'pending' | 'processing' | 'awaiting_payment' | 'approved' | 'failed' | 'rejected' | 'cancelled';
     statusLabel: string;
+    online: boolean;
+    quotedRate: string | null;
+    paymentExpiresAt: string | null;
+    gatewayStatus: string | null;
+    gatewayCheckedAt: string | null;
+    gatewayTransactionId: string | null;
+    reviewReason: string | null;
+    canCheck: boolean;
     requestedAt: string | null;
     approvedAt: string | null;
     hasProof: boolean;
@@ -55,14 +63,18 @@ function formatDate(iso: string | null): string {
 
 const filterLabels: Record<string, string> = {
     open: 'Open',
+    awaiting_payment: 'Paying online',
     approved: 'Approved',
+    failed: 'Payment not completed',
     rejected: 'Rejected',
     cancelled: 'Cancelled',
     all: 'All',
 };
 
 function ApproveForm({ item, defaultRate, onDone }: { item: QueueItem; defaultRate: string | null; onDone: () => void }) {
-    const { data, setData, post, processing, errors } = useForm({ received_amount: item.amount, exchange_rate: defaultRate ?? '' });
+    // An online payment keeps the rate the advertiser was quoted.
+    const rate = item.quotedRate ?? defaultRate;
+    const { data, setData, post, processing, errors } = useForm({ received_amount: item.amount, exchange_rate: rate ?? '' });
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -72,8 +84,9 @@ function ApproveForm({ item, defaultRate, onDone }: { item: QueueItem; defaultRa
     return (
         <form onSubmit={submit} className="mt-3 space-y-3 rounded-md border border-neutral-200 p-3">
             <p className="text-body-sm text-neutral-700">
-                Find {item.methodLabel} transaction {item.reference} in the merchant wallet first. Approving adds the USD amount to the advertiser's
-                balance.
+                {item.online
+                    ? `Find this online payment (order ${item.reference}) in the ${item.methodLabel} merchant dashboard first. Approving adds the USD amount to the advertiser's balance.`
+                    : `Find ${item.methodLabel} transaction ${item.reference} in the merchant wallet first. Approving adds the USD amount to the advertiser's balance.`}
             </p>
             <div>
                 <label htmlFor={`received-${item.id}`} className="text-label block text-neutral-700">
@@ -95,7 +108,7 @@ function ApproveForm({ item, defaultRate, onDone }: { item: QueueItem; defaultRa
                 </label>
                 <input
                     id={`rate-${item.id}`}
-                    required={defaultRate === null}
+                    required={rate === null}
                     inputMode="decimal"
                     value={data.exchange_rate}
                     onChange={(e) => setData('exchange_rate', e.target.value)}
@@ -146,6 +159,12 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [openForm, setOpenForm] = useState<{ id: string; kind: 'approve' | 'reject' } | null>(null);
     const [claimingId, setClaimingId] = useState<string | null>(null);
+    const [checkingId, setCheckingId] = useState<string | null>(null);
+
+    function check(id: string) {
+        setCheckingId(id);
+        router.post(`/admin/deposits/${id}/check`, {}, { preserveScroll: true, onFinish: () => setCheckingId(null) });
+    }
 
     function claim(id: string) {
         setClaimingId(id);
@@ -165,6 +184,9 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                     <p className="text-body mt-1 text-neutral-600">
                         Claim a deposit before checking it, so nobody else credits it too. Approve only after you find the transaction in the merchant
                         wallet.
+                    </p>
+                    <p className="text-body-sm mt-1 text-neutral-600">
+                        Online payments add themselves once eSewa or Khalti confirms them. They only come here when the provider's answer is unclear.
                     </p>
                 </div>
 
@@ -204,7 +226,8 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                     <div className="flex flex-wrap items-start justify-between gap-3">
                                         <div className="space-y-1">
                                             <p className="text-body font-medium text-neutral-900">
-                                                {item.amount} {item.currency} &middot; {item.methodLabel} &middot; transaction {item.reference}
+                                                {item.amount} {item.currency} &middot; {item.methodLabel} &middot;{' '}
+                                                {item.online ? `paid online, order ${item.reference}` : `transaction ${item.reference}`}
                                             </p>
                                             <p className="text-body-sm text-neutral-600">
                                                 {item.user.name} ({item.user.email}) &middot; sent {formatDate(item.requestedAt)}
@@ -243,6 +266,19 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                                     Added {item.credited.formatted} {item.credited.currency} for {item.receivedAmount} {item.currency}{' '}
                                                     at {item.exchangeRate}
                                                     {item.rateSource === 'configured' ? ' (default rate)' : ''}
+                                                    {item.rateSource === 'quoted' ? ' (rate quoted before paying)' : ''}
+                                                </p>
+                                            )}
+                                            {item.online && (item.gatewayStatus || item.gatewayTransactionId) && (
+                                                <p className="text-caption text-neutral-500">
+                                                    {item.methodLabel} says: {item.gatewayStatus ?? 'not asked yet'}
+                                                    {item.gatewayTransactionId && <> &middot; transaction {item.gatewayTransactionId}</>}
+                                                    {item.gatewayCheckedAt && <> &middot; checked {formatDate(item.gatewayCheckedAt)}</>}
+                                                </p>
+                                            )}
+                                            {item.reviewReason && (
+                                                <p className="text-body-sm font-medium text-danger-text" role="status">
+                                                    {item.reviewReason}
                                                 </p>
                                             )}
                                             {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
@@ -251,6 +287,16 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                             )}
                                         </div>
                                         <div className="flex flex-wrap gap-2">
+                                            {canProcess && item.canCheck && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    isLoading={checkingId === item.id}
+                                                    onClick={() => check(item.id)}
+                                                >
+                                                    Check with {item.methodLabel}
+                                                </Button>
+                                            )}
                                             {claimable && (
                                                 <Button size="sm" isLoading={claimingId === item.id} onClick={() => claim(item.id)}>
                                                     Claim

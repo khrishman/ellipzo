@@ -7,16 +7,21 @@ namespace App\Domain\Wallet\Services;
 use App\Domain\Notification\Services\Notifier;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
+use App\Domain\Wallet\Data\DepositGatewayResult;
 use App\Domain\Wallet\Data\DepositLimits;
 use App\Domain\Wallet\Data\DepositMethod;
+use App\Domain\Wallet\Data\GatewayStart;
 use App\Domain\Wallet\Data\PostLedgerEntryCommand;
 use App\Domain\Wallet\Data\PostLedgerTransactionCommand;
 use App\Domain\Wallet\Enums\DepositErrorCode;
+use App\Domain\Wallet\Enums\DepositMode;
 use App\Domain\Wallet\Enums\DepositStatus;
+use App\Domain\Wallet\Enums\GatewayOutcome;
 use App\Domain\Wallet\Enums\LedgerEntryType;
 use App\Domain\Wallet\Enums\LedgerTransactionType;
 use App\Domain\Wallet\Enums\RelatedEntityType;
 use App\Domain\Wallet\Exceptions\DepositException;
+use App\Domain\Wallet\Exceptions\GatewayException;
 use App\Domain\Wallet\Models\DepositRequest;
 use App\Domain\Wallet\Models\WalletAccount;
 use App\Enums\EligibilityStatus;
@@ -42,17 +47,30 @@ use Throwable;
  * approve it with the amount that really arrived and an NPR-per-USD rate,
  * or reject it with a reason the advertiser can read.
  *
- * Approval is the only step that moves money, through one
+ * Online deposits (eSewa ePay, Khalti web checkout): startOnline() opens
+ * a payment on the gateway's own page. checkOnline() asks the gateway,
+ * server to server, what happened - on the advertiser's return, from the
+ * deposits:check-online schedule, or when staff press "Check with
+ * provider". Only a confirmed payment of exactly the deposit's amount, with
+ * a gateway transaction code never credited before, is credited by itself,
+ * at the rate quoted before paying. Anything unclear goes to the staff
+ * queue as a pending deposit, where it is approved or rejected like a
+ * manual one.
+ *
+ * A credit is the only step that moves money, through one
  * LedgerPostingEngine::post() call:
  *
- *   approve -> deposit_credit   provider clearing (deposit-<method>) -> advertising_available
+ *   approve / gateway confirmed -> deposit_credit   provider clearing (deposit-<method>) -> advertising_available
  *
  * Every step is one database transaction that locks the deposit row (and,
  * on request, the advertiser's advertising_available account) before it
  * reads anything it decides on. The credit's business reference is derived
  * from the deposit id, so it can never be posted twice, and a unique index
  * on (deposit_method, reference_lock) means one wallet transaction ID can
- * be credited at most once.
+ * be credited at most once. A gateway's transaction code is checked
+ * against manual transaction IDs (and the other way round) while the
+ * provider clearing account is locked, so one payment can't be credited
+ * once online and again by hand.
  */
 final class DepositService
 {
@@ -84,7 +102,7 @@ final class DepositService
     {
         $method = $this->depositMethods->find($methodKey);
 
-        if ($method === null || ! $method->isAvailable()) {
+        if ($method === null || ! $method->acceptsManual()) {
             throw DepositException::because(DepositErrorCode::UnknownMethod);
         }
 
@@ -146,7 +164,9 @@ final class DepositService
 
                     $taken = DepositRequest::query()
                         ->where('deposit_method', $method->key)
-                        ->where('reference_lock', $referenceKey)
+                        ->where(fn ($query) => $query
+                            ->where('reference_lock', $referenceKey)
+                            ->orWhere('gateway_reference_key', $referenceKey))
                         ->exists();
 
                     if ($taken) {
@@ -156,7 +176,7 @@ final class DepositService
                     $deposit = new DepositRequest;
                     $deposit->user_id = $user->id;
                     $deposit->deposit_method = $method->key;
-                    $deposit->deposit_mode = $method->mode;
+                    $deposit->deposit_mode = DepositMode::Manual;
                     $deposit->amount_minor = $amountMinor;
                     $deposit->currency = $method->currency;
                     $deposit->external_reference = $reference;
@@ -183,6 +203,231 @@ final class DepositService
 
             throw $exception;
         }
+    }
+
+    /**
+     * Opens an online payment: records the deposit as awaiting_payment at
+     * today's quoted rate, then asks the gateway for its payment page. The
+     * deposit is written first so the gateway's return always finds it;
+     * if the gateway can't start, it is marked failed and nothing else
+     * happens.
+     *
+     * @return array{0: DepositRequest, 1: GatewayStart}
+     */
+    public function startOnline(User $user, string $methodKey, string $amount): array
+    {
+        $method = $this->depositMethods->find($methodKey);
+
+        if ($method === null || ! $this->depositMethods->acceptsOnline($method)) {
+            throw DepositException::because(DepositErrorCode::UnknownMethod);
+        }
+
+        $gateway = $this->depositMethods->gatewayFor($method);
+        $rate = $this->depositMethods->quotedRate();
+
+        if ($gateway === null || $rate === null) {
+            throw DepositException::because(DepositErrorCode::UnknownMethod);
+        }
+
+        $amountMinor = MinorAmount::parse($amount);
+
+        if ($amountMinor === null) {
+            throw DepositException::because(DepositErrorCode::InvalidAmount);
+        }
+
+        if ($amountMinor % 100 !== 0) {
+            throw DepositException::because(DepositErrorCode::WholeRupeesOnly);
+        }
+
+        $limits = DepositLimits::fromConfig();
+
+        if ($amountMinor < $limits->minimumMinor) {
+            throw DepositException::because(DepositErrorCode::BelowMinimum);
+        }
+
+        if ($amountMinor > $limits->maximumMinor) {
+            throw DepositException::because(DepositErrorCode::AboveMaximum);
+        }
+
+        $this->assertUserCanDeposit($user);
+
+        $deposit = DB::transaction(function () use ($user, $method, $amountMinor, $rate, $limits): DepositRequest {
+            return DepositWriteContext::run(function () use ($user, $method, $amountMinor, $rate, $limits): DepositRequest {
+                $accounts = $this->walletAccountProvisioner->provisionUserAccountsWithinTransaction($user);
+
+                WalletAccount::query()->whereKey($accounts->advertisingAvailable->id)->lockForUpdate()->first();
+
+                if ($this->openCountFor($user) >= $limits->maxOpenPerUser) {
+                    throw DepositException::because(DepositErrorCode::TooManyOpen);
+                }
+
+                // Ellipzo's own order id, sent to the gateway as
+                // transaction_uuid / purchase_order_id.
+                $orderId = (string) Str::ulid();
+
+                $deposit = new DepositRequest;
+                $deposit->id = $orderId;
+                $deposit->user_id = $user->id;
+                $deposit->deposit_method = $method->key;
+                $deposit->deposit_mode = DepositMode::Automatic;
+                $deposit->amount_minor = $amountMinor;
+                $deposit->currency = $method->currency;
+                $deposit->external_reference = $orderId;
+                $deposit->reference_key = self::referenceKey($orderId);
+                $deposit->status = DepositStatus::AwaitingPayment;
+                $deposit->quoted_rate = $rate;
+                $deposit->payment_expires_at = Carbon::now()->addMinutes(max(1, (int) config('deposits.online.expires_minutes', 60)));
+                $deposit->correlation_id = (string) Str::uuid();
+                $deposit->save();
+
+                return $deposit;
+            });
+        });
+
+        try {
+            $start = $gateway->start(
+                $deposit,
+                route('deposits.online.return', ['deposit' => $deposit->id, 'outcome' => 'success']),
+                route('deposits.online.return', ['deposit' => $deposit->id, 'outcome' => 'failure']),
+            );
+        } catch (GatewayException $exception) {
+            report($exception);
+
+            $this->inLockedTransaction($deposit, function (DepositRequest $locked): void {
+                $locked->status = DepositStatus::Failed;
+                $locked->failed_at = Carbon::now();
+                $locked->gateway_status = 'Not started';
+                $locked->save();
+            });
+
+            throw DepositException::because(DepositErrorCode::GatewayUnavailable, $exception);
+        }
+
+        if ($start->token !== null || $start->expiresAt !== null) {
+            $deposit = $this->inLockedTransaction($deposit, function (DepositRequest $locked) use ($start): DepositRequest {
+                if ($start->token !== null) {
+                    $locked->gateway_token = $start->token;
+                }
+
+                if ($start->expiresAt !== null) {
+                    $locked->payment_expires_at = Carbon::instance($start->expiresAt);
+                }
+
+                $locked->save();
+
+                return $locked;
+            });
+        }
+
+        return [$deposit, $start];
+    }
+
+    /**
+     * The gateway's payment form again, for an advertiser who left the
+     * redirect page before it sent them on. Only for the advertiser's own
+     * deposit, still awaiting payment and inside its payment window, and
+     * only for gateways paid by a posted form (eSewa) - rebuilding the
+     * form changes nothing at the gateway.
+     */
+    public function paymentForm(User $user, DepositRequest $deposit): ?GatewayStart
+    {
+        if ($deposit->user_id !== $user->id
+            || ! $deposit->isOnline()
+            || $deposit->status !== DepositStatus::AwaitingPayment
+            || $deposit->payment_expires_at === null
+            || $deposit->payment_expires_at->lte(Carbon::now())
+            || $deposit->gateway_token !== null
+        ) {
+            return null;
+        }
+
+        $method = $this->depositMethods->find($deposit->deposit_method);
+        $gateway = $method !== null ? $this->depositMethods->gatewayFor($method) : null;
+
+        if ($gateway === null || ! $gateway->isReady()) {
+            return null;
+        }
+
+        try {
+            $start = $gateway->start(
+                $deposit,
+                route('deposits.online.return', ['deposit' => $deposit->id, 'outcome' => 'success']),
+                route('deposits.online.return', ['deposit' => $deposit->id, 'outcome' => 'failure']),
+            );
+        } catch (GatewayException $exception) {
+            report($exception);
+
+            return null;
+        }
+
+        return $start->isForm() ? $start : null;
+    }
+
+    /**
+     * Asks the gateway what happened to an online deposit and acts on the
+     * answer. Safe to call any number of times, from anywhere: the gateway
+     * is asked outside the database transaction, then the answer is
+     * applied with the deposit row locked, and a deposit is credited at
+     * most once. $staff is set when a staff member asked for the check.
+     */
+    public function checkOnline(DepositRequest $deposit, ?User $staff = null): DepositRequest
+    {
+        if ($staff !== null) {
+            $this->assertStaffCanProcess($staff);
+
+            // A staff member asking about their own payment is just the
+            // advertiser asking: the gateway decides, and they aren't
+            // recorded as the one who processed it.
+            if ($staff->id === $deposit->user_id) {
+                $staff = null;
+            }
+        }
+
+        if (! $deposit->isOnline() || ! self::canChangeFromGateway($deposit->status)) {
+            return $deposit;
+        }
+
+        $method = $this->methodFor($deposit);
+        $gateway = $this->depositMethods->gatewayFor($method);
+
+        if ($gateway === null) {
+            return $deposit;
+        }
+
+        $result = $gateway->check($deposit);
+
+        return $this->inLockedTransaction($deposit, fn (DepositRequest $locked): DepositRequest => $this->applyGatewayResult($locked, $method, $result, $staff));
+    }
+
+    /**
+     * The scheduled pass (deposits:check-online): asks again about online
+     * deposits still awaiting payment that haven't been checked recently.
+     * Returns how many were checked.
+     */
+    public function checkDueOnline(int $limit = 100): int
+    {
+        $recheck = max(1, (int) config('deposits.online.recheck_minutes', 5));
+        $cutoff = Carbon::now()->subMinutes($recheck);
+
+        $due = DepositRequest::query()
+            ->where('deposit_mode', DepositMode::Automatic->value)
+            ->where('status', DepositStatus::AwaitingPayment->value)
+            ->where(fn ($query) => $query->whereNull('gateway_checked_at')->orWhere('gateway_checked_at', '<=', $cutoff))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->limit(max(1, $limit))
+            ->get();
+
+        foreach ($due as $deposit) {
+            try {
+                $this->checkOnline($deposit);
+            } catch (Throwable $exception) {
+                // One bad deposit must not stop the others being checked.
+                report($exception);
+            }
+        }
+
+        return $due->count();
     }
 
     public function cancel(User $user, DepositRequest $deposit): DepositRequest
@@ -267,7 +512,9 @@ final class DepositService
     {
         $this->assertStaffCanProcess($staff);
 
-        [$rateString, $rateE4, $rateSource] = $this->resolveRate($rate);
+        // An online deposit handed to staff keeps the rate the advertiser
+        // was quoted unless staff type another.
+        [$rateString, $rateE4, $rateSource] = $this->resolveRate($rate, $deposit->quoted_rate);
 
         $receivedAmount = $receivedAmount === null ? '' : trim($receivedAmount);
         $receivedMinor = null;
@@ -300,7 +547,12 @@ final class DepositService
             }
 
             $accounts = $this->walletAccountProvisioner->provisionUserAccountsWithinTransaction($locked->user()->firstOrFail());
-            $clearing = $this->walletAccountProvisioner->providerClearingAccount($method->clearingAccountIdentifier());
+            $clearing = $this->lockedClearingAccount($method);
+
+            // A manual transaction ID that a gateway already credited.
+            if (! $locked->isOnline() && $this->gatewayReferenceCredited($method, $locked->reference_key, $locked->id)) {
+                throw DepositException::because(DepositErrorCode::DuplicateReference);
+            }
 
             $before = $this->auditState($locked);
 
@@ -328,7 +580,7 @@ final class DepositService
             $locked->approved_at = Carbon::now();
             $locked->save();
 
-            $this->audit($staff, 'deposit.approved', $locked, $before, 'Payment found in the merchant wallet');
+            $this->audit($staff, 'deposit.approved', $locked, $before, $locked->isOnline() ? 'Online payment approved by staff' : 'Payment found in the merchant wallet');
 
             $this->notifier->depositApproved($locked);
 
@@ -353,7 +605,10 @@ final class DepositService
         return $this->inLockedTransaction($deposit, function (DepositRequest $locked) use ($staff, $reason): DepositRequest {
             $this->assertNotOwnDeposit($staff, $locked);
 
-            if (! $locked->status->isOpen()) {
+            // An online deposit still with the gateway can't be rejected:
+            // the advertiser may be paying right now. It fails by itself
+            // when the gateway says so, or comes to the queue.
+            if ($locked->status !== DepositStatus::Pending && $locked->status !== DepositStatus::Processing) {
                 throw DepositException::because(DepositErrorCode::InvalidState);
             }
 
@@ -388,7 +643,7 @@ final class DepositService
     {
         return DepositRequest::query()
             ->where('user_id', $user->id)
-            ->whereIn('status', [DepositStatus::Pending->value, DepositStatus::Processing->value])
+            ->whereIn('status', DepositStatus::openValues())
             ->count();
     }
 
@@ -438,13 +693,7 @@ final class DepositService
      */
     public function defaultRate(): ?string
     {
-        $configured = config('deposits.npr_per_usd');
-
-        if ($configured === null || trim((string) $configured) === '') {
-            return null;
-        }
-
-        return self::parseRate((string) $configured)[0] ?? null;
+        return $this->depositMethods->quotedRate();
     }
 
     public function proofDisk(): string
@@ -477,7 +726,7 @@ final class DepositService
     /**
      * @return array{0: string, 1: int, 2: string}
      */
-    private function resolveRate(?string $rate): array
+    private function resolveRate(?string $rate, ?string $quoted = null): array
     {
         $rate = $rate === null ? '' : trim($rate);
 
@@ -489,6 +738,10 @@ final class DepositService
             }
 
             return [$parsed[0], $parsed[1], 'staff'];
+        }
+
+        if ($quoted !== null && ($parsed = self::parseRate($quoted)) !== null) {
+            return [$parsed[0], $parsed[1], 'quoted'];
         }
 
         $configured = config('deposits.npr_per_usd');
@@ -512,7 +765,7 @@ final class DepositService
      *
      * @return array{0: string, 1: int}|null
      */
-    private static function parseRate(string $rate): ?array
+    public static function parseRate(string $rate): ?array
     {
         if (preg_match('/^([1-9]\d{0,4})(?:\.(\d{1,4}))?$/', trim($rate), $matches) !== 1) {
             return null;
@@ -526,6 +779,189 @@ final class DepositService
         }
 
         return [$matches[1].'.'.$fraction, $e4];
+    }
+
+    private static function canChangeFromGateway(DepositStatus $status): bool
+    {
+        return in_array($status, [DepositStatus::AwaitingPayment, DepositStatus::Failed, DepositStatus::Pending, DepositStatus::Processing], true);
+    }
+
+    /**
+     * Applies one gateway answer to a locked online deposit.
+     */
+    private function applyGatewayResult(DepositRequest $locked, DepositMethod $method, DepositGatewayResult $result, ?User $staff): DepositRequest
+    {
+        if (! $locked->isOnline() || ! self::canChangeFromGateway($locked->status)) {
+            return $locked;
+        }
+
+        $locked->gateway_status = $result->providerStatus ?? $locked->gateway_status;
+        $locked->gateway_checked_at = Carbon::now();
+        $locked->gateway_check_count = $locked->gateway_check_count + 1;
+
+        match ($result->outcome) {
+            GatewayOutcome::Paid => $this->creditFromGateway($locked, $method, $result, $staff),
+            GatewayOutcome::Failed => $locked->status === DepositStatus::AwaitingPayment ? $this->markFailed($locked) : $locked->save(),
+            GatewayOutcome::NeedsReview => $this->handToStaff($locked, 'The provider reports this payment as '.($result->providerStatus ?? 'unclear').'.'),
+            GatewayOutcome::Waiting, GatewayOutcome::Unknown => $this->reviewDue($locked)
+                ? $this->handToStaff($locked, 'The provider had not confirmed this payment after '.self::reviewAfterHours().' hours.')
+                : $locked->save(),
+        };
+
+        return $locked;
+    }
+
+    private function creditFromGateway(DepositRequest $locked, DepositMethod $method, DepositGatewayResult $result, ?User $staff): void
+    {
+        $label = $method->label;
+
+        if ($result->amountMinor !== $locked->amount_minor || $result->reference === null) {
+            $paid = $result->amountMinor !== null ? $locked->currency.' '.MinorAmount::format($result->amountMinor) : 'an unknown amount';
+            $this->handToStaff($locked, "{$label} confirmed a payment of {$paid}, which is not the amount of this deposit.");
+
+            return;
+        }
+
+        $rateSource = $locked->quoted_rate !== null ? 'quoted' : 'configured';
+        $parsedRate = self::parseRate($locked->quoted_rate ?? (string) $this->depositMethods->quotedRate());
+
+        if ($parsedRate === null) {
+            $this->handToStaff($locked, 'No exchange rate was set when this payment was confirmed.');
+
+            return;
+        }
+
+        [$rateString, $rateE4] = $parsedRate;
+        $credit = self::creditFor($result->amountMinor, $rateE4);
+
+        if ($credit->atomic() < 10_000) {
+            $this->handToStaff($locked, 'At the quoted rate this payment is worth less than 0.01 USD.');
+
+            return;
+        }
+
+        $accounts = $this->walletAccountProvisioner->provisionUserAccountsWithinTransaction($locked->user()->firstOrFail());
+        $clearing = $this->lockedClearingAccount($method);
+        $referenceKey = self::referenceKey($result->reference);
+
+        // Checked with the clearing account locked, the same lock a
+        // manual approval takes, so the code can't be credited twice.
+        if ($this->transactionCodeTaken($method, $referenceKey, $locked->id)) {
+            $this->handToStaff($locked, "{$label} transaction {$result->reference} was already used for another deposit.");
+
+            return;
+        }
+
+        $before = $this->auditState($locked);
+
+        $posted = $this->ledgerPostingEngine->post(new PostLedgerTransactionCommand(
+            type: LedgerTransactionType::DepositCredit,
+            businessReference: LedgerTransactionType::DepositCredit->value.':'.$locked->id,
+            correlationId: $locked->correlation_id,
+            description: "Online deposit by {$label}",
+            actor: $staff,
+            relatedEntityType: RelatedEntityType::DepositIntent,
+            relatedEntityId: $locked->id,
+            entries: [
+                new PostLedgerEntryCommand($clearing->id, LedgerEntryType::Debit, $credit),
+                new PostLedgerEntryCommand($accounts->advertisingAvailable->id, LedgerEntryType::Credit, $credit),
+            ],
+        ));
+
+        $locked->status = DepositStatus::Approved;
+        $locked->gateway_transaction_id = $result->reference;
+        $locked->gateway_reference_key = $referenceKey;
+        $locked->received_amount_minor = $result->amountMinor;
+        $locked->exchange_rate = $rateString;
+        $locked->exchange_rate_source = $rateSource;
+        $locked->credited_amount_atomic = $credit->atomic();
+        $locked->credit_transaction_id = $posted->transaction->id;
+        $locked->processed_by = $staff?->id;
+        $locked->approved_at = Carbon::now();
+        $locked->save();
+
+        if ($staff !== null) {
+            $this->audit($staff, 'deposit.approved', $locked, $before, 'Online payment confirmed by the provider on a staff check');
+        }
+
+        $this->notifier->depositApproved($locked);
+    }
+
+    private function markFailed(DepositRequest $locked): void
+    {
+        $locked->status = DepositStatus::Failed;
+        $locked->failed_at = Carbon::now();
+        $locked->save();
+    }
+
+    /**
+     * Puts an online deposit in the staff queue (or, if staff already
+     * have it, just records why). Staff approve or reject it like a
+     * manual deposit.
+     */
+    private function handToStaff(DepositRequest $locked, string $reason): void
+    {
+        $locked->review_reason = substr($reason, 0, 255);
+
+        if ($locked->status === DepositStatus::AwaitingPayment || $locked->status === DepositStatus::Failed) {
+            $locked->status = DepositStatus::Pending;
+            $locked->save();
+            $this->notifier->depositRequested($locked);
+
+            return;
+        }
+
+        $locked->save();
+    }
+
+    private function reviewDue(DepositRequest $deposit): bool
+    {
+        return $deposit->status === DepositStatus::AwaitingPayment
+            && $deposit->created_at !== null
+            && $deposit->created_at->lte(Carbon::now()->subHours(self::reviewAfterHours()));
+    }
+
+    private static function reviewAfterHours(): int
+    {
+        return max(1, (int) config('deposits.online.review_after_hours', 24));
+    }
+
+    /**
+     * The method's provider clearing account, locked. Every credit takes
+     * this lock (after the deposit row's), so the duplicate checks across
+     * manual and online deposits can't race each other.
+     */
+    private function lockedClearingAccount(DepositMethod $method): WalletAccount
+    {
+        $clearing = $this->walletAccountProvisioner->providerClearingAccount($method->clearingAccountIdentifier());
+
+        return WalletAccount::query()->whereKey($clearing->id)->lockForUpdate()->firstOrFail();
+    }
+
+    /**
+     * Whether a gateway transaction code was already credited online, or
+     * is the transaction ID of a live or approved manual deposit.
+     */
+    private function transactionCodeTaken(DepositMethod $method, string $referenceKey, string $exceptId): bool
+    {
+        return DepositRequest::query()
+            ->where('deposit_method', $method->key)
+            ->whereKeyNot($exceptId)
+            ->where(fn ($query) => $query
+                ->where('gateway_reference_key', $referenceKey)
+                ->orWhere(fn ($manual) => $manual
+                    ->where('deposit_mode', DepositMode::Manual->value)
+                    ->where('reference_lock', $referenceKey)))
+            ->exists();
+    }
+
+    private function gatewayReferenceCredited(DepositMethod $method, string $referenceKey, string $exceptId): bool
+    {
+        return DepositRequest::query()
+            ->where('deposit_method', $method->key)
+            ->whereKeyNot($exceptId)
+            ->where('gateway_reference_key', $referenceKey)
+            ->exists();
     }
 
     private function assertValidProof(UploadedFile $proof): void
