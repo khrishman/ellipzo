@@ -3,6 +3,7 @@ import type { PropsWithChildren } from 'react';
 
 import { AppSidebar } from '@/components/domain/app-sidebar';
 import { MobileBottomNav } from '@/components/domain/mobile-bottom-nav';
+import { NotificationBell } from '@/components/domain/notification-bell';
 
 interface AppLayoutProps extends PropsWithChildren {
     pageTitle?: string;
@@ -26,6 +27,7 @@ export default function AppLayout({ pageTitle, children }: AppLayoutProps) {
                         Ellipzo
                     </Link>
                     {pageTitle && <span className="text-body-sm ml-4 truncate text-neutral-500">{pageTitle}</span>}
+                    <NotificationBell className="ml-auto" />
                 </header>
 
                 <main id="main-content" className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 pb-20 sm:px-6 lg:px-8 lg:pb-6">

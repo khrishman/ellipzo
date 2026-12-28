@@ -21,6 +21,7 @@ import {
     Wallet,
 } from 'lucide-react';
 
+import { NotificationBell } from '@/components/domain/notification-bell';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -74,10 +75,11 @@ export function AppSidebar() {
 
     return (
         <aside className="hidden w-64 shrink-0 flex-col border-r border-neutral-200 bg-white lg:flex">
-            <div className="flex h-16 items-center border-b border-neutral-200 px-6">
+            <div className="flex h-16 items-center justify-between border-b border-neutral-200 pr-3 pl-6">
                 <Link href="/dashboard" className="focus-ring text-h4 rounded-sm font-bold text-neutral-900">
                     Ellipzo
                 </Link>
+                <NotificationBell />
             </div>
 
             <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Main">

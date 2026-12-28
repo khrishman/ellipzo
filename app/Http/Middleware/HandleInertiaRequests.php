@@ -66,6 +66,11 @@ class HandleInertiaRequests extends Middleware
                 // null or as a default of "active".
                 'accountStatus' => $user ? $user->account_status->value : null,
             ],
+            // The bell's badge. A closure, so a partial reload that doesn't
+            // ask for it skips the query.
+            'notifications' => fn (): array => [
+                'unread' => $user ? $user->unreadNotifications()->count() : 0,
+            ],
         ];
     }
 }

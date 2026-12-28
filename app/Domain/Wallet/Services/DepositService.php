@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services;
 
+use App\Domain\Notification\Services\Notifier;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
 use App\Domain\Wallet\Data\DepositLimits;
@@ -72,6 +73,7 @@ final class DepositService
         private readonly DepositMethodRegistry $depositMethods,
         private readonly EligibilityAssessor $eligibilityAssessor,
         private readonly CountryCapabilityResolver $countryCapabilityResolver,
+        private readonly Notifier $notifier,
     ) {}
 
     // ---------------------------------------------------------------
@@ -168,6 +170,8 @@ final class DepositService
                     } catch (UniqueConstraintViolationException $exception) {
                         throw DepositException::because(DepositErrorCode::DuplicateReference, $exception);
                     }
+
+                    $this->notifier->depositRequested($deposit);
 
                     return $deposit;
                 });
@@ -326,6 +330,8 @@ final class DepositService
 
             $this->audit($staff, 'deposit.approved', $locked, $before, 'Payment found in the merchant wallet');
 
+            $this->notifier->depositApproved($locked);
+
             return $locked;
         });
     }
@@ -367,6 +373,8 @@ final class DepositService
             $locked->save();
 
             $this->audit($staff, 'deposit.rejected', $locked, $before, $reason);
+
+            $this->notifier->depositRejected($locked);
 
             return $locked;
         });

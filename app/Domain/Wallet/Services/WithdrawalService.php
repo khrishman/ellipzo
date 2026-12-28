@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services;
 
+use App\Domain\Notification\Services\Notifier;
 use App\Domain\Shared\Exceptions\MoneyExceptionInterface;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
@@ -64,6 +65,7 @@ final class WithdrawalService
         private readonly EligibilityAssessor $eligibilityAssessor,
         private readonly CountryCapabilityResolver $countryCapabilityResolver,
         private readonly PayoutAccountFingerprint $fingerprint,
+        private readonly Notifier $notifier,
     ) {}
 
     // ---------------------------------------------------------------
@@ -160,6 +162,8 @@ final class WithdrawalService
                 }
 
                 $withdrawal->save();
+
+                $this->notifier->withdrawalRequested($withdrawal);
 
                 return $withdrawal;
             });
@@ -312,6 +316,8 @@ final class WithdrawalService
 
             $this->audit($staff, 'withdrawal.paid', $locked, $before, 'Payout sent');
 
+            $this->notifier->withdrawalPaid($locked);
+
             return $locked;
         });
     }
@@ -356,6 +362,8 @@ final class WithdrawalService
             $locked->save();
 
             $this->audit($staff, 'withdrawal.rejected', $locked, $before, $reason);
+
+            $this->notifier->withdrawalRejected($locked);
 
             return $locked;
         });
@@ -519,11 +527,18 @@ final class WithdrawalService
             ->get();
 
         foreach ($others as $other) {
+            // Already held and not yet cleared: the owner was told then.
+            $alreadyHeld = $other->isHeldForReview();
+
             $other->review_reason = self::sharedAccountReason($method, count($userIds));
             $other->review_flagged_at = Carbon::now();
             $other->review_cleared_by = null;
             $other->review_cleared_at = null;
             $other->save();
+
+            if (! $alreadyHeld) {
+                $this->notifier->withdrawalHeld($other);
+            }
         }
     }
 
