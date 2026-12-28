@@ -44,6 +44,7 @@ use Illuminate\Support\Str;
  *
  *   request  -> withdrawal_hold        earning_available -> earning_held
  *   paid     -> withdrawal_settlement  earning_held -> provider clearing (payout-<method>)
+ *                                      (and the method's fee, if any, -> platform_fee)
  *   reject / cancel -> withdrawal_release  earning_held -> earning_available
  *
  * So "locked" is the earning_held balance and "paid" is the sum of paid
@@ -66,6 +67,7 @@ final class WithdrawalService
         private readonly CountryCapabilityResolver $countryCapabilityResolver,
         private readonly PayoutAccountFingerprint $fingerprint,
         private readonly Notifier $notifier,
+        private readonly DepositMethodRegistry $depositMethods,
     ) {}
 
     // ---------------------------------------------------------------
@@ -80,16 +82,31 @@ final class WithdrawalService
             throw WithdrawalException::because(WithdrawalErrorCode::UnknownMethod);
         }
 
-        $destination = trim($destination);
+        $normalised = $method->normaliseDestination($destination);
 
-        if (! $method->acceptsDestination($destination)) {
+        if ($normalised === null) {
             throw WithdrawalException::because(WithdrawalErrorCode::InvalidDestination);
+        }
+
+        $destination = $normalised;
+
+        // Paying out to one of Ellipzo's own deposit addresses would only
+        // move money in a circle (or hide where it went).
+        if ($method->network !== null && $this->depositMethods->isOwnAddress($method->network, $destination)) {
+            throw WithdrawalException::because(WithdrawalErrorCode::OwnDepositAddress);
         }
 
         $money = $this->parseAmount($amount);
         $limits = WithdrawalLimits::fromConfig();
 
-        if ($money->isLessThan($limits->minimum)) {
+        if ($money->isLessThan($limits->minimum) || ($method->minimum !== null && $money->isLessThan($method->minimum))) {
+            throw WithdrawalException::because(WithdrawalErrorCode::BelowMinimum);
+        }
+
+        $fee = $method->feeFor($money);
+
+        // At least one cent has to reach the user after the fee.
+        if ($money->subtract($fee)->atomic() < 10_000) {
             throw WithdrawalException::because(WithdrawalErrorCode::BelowMinimum);
         }
 
@@ -99,8 +116,12 @@ final class WithdrawalService
 
         $this->assertUserCanWithdraw($user);
 
-        return DB::transaction(function () use ($user, $method, $destination, $money, $limits): WithdrawalRequest {
-            return WithdrawalWriteContext::run(function () use ($user, $method, $destination, $money, $limits): WithdrawalRequest {
+        if (! $method->availableIn($user->profile?->country_code)) {
+            throw WithdrawalException::because(WithdrawalErrorCode::MethodNotInCountry);
+        }
+
+        return DB::transaction(function () use ($user, $method, $destination, $money, $fee, $limits): WithdrawalRequest {
+            return WithdrawalWriteContext::run(function () use ($user, $method, $destination, $money, $fee, $limits): WithdrawalRequest {
                 $accounts = $this->walletAccountProvisioner->provisionUserAccountsWithinTransaction($user);
 
                 // Serialises every withdrawal decision for this user: the
@@ -128,6 +149,8 @@ final class WithdrawalService
                 $withdrawal->payout_mode = $method->mode;
                 $withdrawal->destination = $destination;
                 $withdrawal->amount_atomic = $money->atomic();
+                $withdrawal->fee_atomic = $fee->atomic();
+                $withdrawal->payout_network = $method->network?->value;
                 $withdrawal->currency_code = Currency::USD;
                 $withdrawal->status = WithdrawalStatus::Pending;
                 $withdrawal->correlation_id = (string) Str::uuid();
@@ -253,12 +276,6 @@ final class WithdrawalService
     {
         $this->assertStaffCanProcess($staff);
 
-        $reference = trim($reference);
-
-        if ($reference === '' || strlen($reference) > 100 || preg_match('/[\x00-\x1F\x7F]/', $reference) === 1) {
-            throw WithdrawalException::because(WithdrawalErrorCode::InvalidReference);
-        }
-
         return $this->inLockedTransaction($withdrawal, function (WithdrawalRequest $locked) use ($staff, $reference, $payoutAmount): WithdrawalRequest {
             $this->assertNotOwnWithdrawal($staff, $locked);
 
@@ -275,10 +292,19 @@ final class WithdrawalService
             }
 
             $method = $this->methodFor($locked);
+            $normalisedReference = $method->normaliseReference($reference);
+
+            if ($normalisedReference === null) {
+                throw WithdrawalException::because($method->isCrypto() ? WithdrawalErrorCode::InvalidTransactionHash : WithdrawalErrorCode::InvalidReference);
+            }
+
+            $reference = $normalisedReference;
             $payoutMinor = $this->parsePayoutAmount($method, $payoutAmount);
 
+            // For crypto a transaction hash is unique on its chain, so it is
+            // checked across every method sharing the address format.
             $referenceTaken = WithdrawalRequest::query()
-                ->where('payout_method', $locked->payout_method)
+                ->whereIn('payout_method', $method->isCrypto() ? $this->payoutMethods->keysInScope($method->accountScope()) : [$locked->payout_method])
                 ->where('external_reference', $reference)
                 ->exists();
 
@@ -291,20 +317,14 @@ final class WithdrawalService
 
             $before = $this->auditState($locked);
 
-            $settlement = $this->post(
-                LedgerTransactionType::WithdrawalSettlement,
-                $locked,
-                "Withdrawal paid to {$method->label}",
-                $staff,
-                debitAccountId: $accounts->earningHeld->id,
-                creditAccountId: $clearing->id,
-            );
+            $settlement = $this->postSettlement($locked, $method, $staff, $accounts->earningHeld->id, $clearing->id);
 
             $locked->status = WithdrawalStatus::Paid;
             $locked->settlement_transaction_id = $settlement->id;
             $locked->external_reference = $reference;
             $locked->payout_amount_minor = $payoutMinor;
             $locked->payout_currency = $payoutMinor !== null ? $method->payoutCurrency : null;
+            $locked->payout_decimals = $payoutMinor !== null ? $method->payoutDecimals : null;
             $locked->processed_by = $staff->id;
             $locked->paid_at = Carbon::now();
 
@@ -480,18 +500,19 @@ final class WithdrawalService
      */
     private function recordPayoutAccount(User $user, PayoutMethod $method, string $destination): array
     {
-        $hash = $this->fingerprint->for($method->key, $destination);
+        $scope = $method->accountScope();
+        $hash = $this->fingerprint->for($scope, $destination);
 
         $account = PayoutAccount::query()
             ->where('user_id', $user->id)
-            ->where('method', $method->key)
+            ->where('method', $scope)
             ->where('account_hash', $hash)
             ->first();
 
         if ($account === null) {
             $account = new PayoutAccount;
             $account->user_id = $user->id;
-            $account->method = $method->key;
+            $account->method = $scope;
             $account->account_hash = $hash;
             $account->save();
         } else {
@@ -499,7 +520,7 @@ final class WithdrawalService
         }
 
         return PayoutAccount::query()
-            ->where('method', $method->key)
+            ->where('method', $scope)
             ->where('account_hash', $hash)
             ->where('user_id', '!=', $user->id)
             ->distinct()
@@ -519,7 +540,7 @@ final class WithdrawalService
     {
         $others = WithdrawalRequest::query()
             ->whereIn('user_id', $userIds)
-            ->where('payout_method', $method->key)
+            ->whereIn('payout_method', $this->payoutMethods->keysInScope($method->accountScope()))
             ->where('destination', $destination)
             ->whereIn('status', [WithdrawalStatus::Pending->value, WithdrawalStatus::Processing->value])
             ->orderBy('id')
@@ -545,6 +566,10 @@ final class WithdrawalService
     private static function sharedAccountReason(PayoutMethod $method, int $otherAccounts): string
     {
         $accounts = $otherAccounts === 1 ? '1 other Ellipzo account' : "{$otherAccounts} other Ellipzo accounts";
+
+        if ($method->network !== null) {
+            return "This wallet address is also used by {$accounts}.";
+        }
 
         return "This {$method->label} account is also used by {$accounts}.";
     }
@@ -655,17 +680,82 @@ final class WithdrawalService
             return null;
         }
 
-        if (preg_match('/^(0|[1-9]\d{0,11})(?:\.(\d{1,2}))?$/', $payoutAmount, $matches) !== 1) {
+        $minor = self::payoutMinor($payoutAmount, $method->payoutDecimals);
+
+        if ($minor === null) {
             throw WithdrawalException::because(WithdrawalErrorCode::InvalidPayoutAmount);
         }
-
-        $minor = ((int) $matches[1]) * 100 + (int) str_pad($matches[2] ?? '', 2, '0');
 
         if ($minor <= 0) {
             throw WithdrawalException::because(WithdrawalErrorCode::InvalidPayoutAmount);
         }
 
         return $minor;
+    }
+
+    /**
+     * "9.5" with 6 decimals -> 9500000. Null when it has more decimals
+     * than the currency, or more than twelve whole digits.
+     */
+    public static function payoutMinor(string $amount, int $decimals): ?int
+    {
+        $amount = str_replace(',', '', trim($amount));
+        $fraction = $decimals > 0 ? '(?:\.(\d{1,'.$decimals.'}))?' : '';
+
+        if (preg_match('/^(0|[1-9]\d{0,11})'.$fraction.'$/', $amount, $matches) !== 1) {
+            return null;
+        }
+
+        return ((int) $matches[1]) * (10 ** $decimals) + (int) str_pad($matches[2] ?? '', $decimals, '0');
+    }
+
+    /**
+     * A recorded payout amount for display: 9500000 with 6 decimals ->
+     * "9.50", 9512345 -> "9.512345".
+     */
+    public static function formatPayoutMinor(int $minor, int $decimals): string
+    {
+        if ($decimals === 0) {
+            return (string) $minor;
+        }
+
+        $unit = 10 ** $decimals;
+        $fraction = rtrim(str_pad((string) ($minor % $unit), $decimals, '0', STR_PAD_LEFT), '0');
+
+        return intdiv($minor, $unit).'.'.str_pad($fraction, 2, '0');
+    }
+
+    /**
+     * earning_held -> provider clearing for what is sent, and the
+     * method's fee (snapshotted on the request) to platform_fee.
+     */
+    private function postSettlement(WithdrawalRequest $withdrawal, PayoutMethod $method, User $staff, string $heldAccountId, string $clearingAccountId): LedgerTransaction
+    {
+        $amount = $withdrawal->amount();
+        $fee = $withdrawal->fee();
+        $sent = $amount->subtract($fee);
+
+        $entries = [
+            new PostLedgerEntryCommand($heldAccountId, LedgerEntryType::Debit, $amount),
+            new PostLedgerEntryCommand($clearingAccountId, LedgerEntryType::Credit, $sent),
+        ];
+
+        if ($fee->isPositive()) {
+            $entries[] = new PostLedgerEntryCommand($this->walletAccountProvisioner->platformFeeAccount()->id, LedgerEntryType::Credit, $fee);
+        }
+
+        $type = LedgerTransactionType::WithdrawalSettlement;
+
+        return $this->ledgerPostingEngine->post(new PostLedgerTransactionCommand(
+            type: $type,
+            businessReference: $type->value.':'.$withdrawal->id,
+            correlationId: $withdrawal->correlation_id,
+            description: "Withdrawal paid to {$method->label}",
+            actor: $staff,
+            relatedEntityType: RelatedEntityType::WithdrawalRequest,
+            relatedEntityId: $withdrawal->id,
+            entries: $entries,
+        ))->transaction;
     }
 
     private function postRelease(WithdrawalRequest $withdrawal, User $actor, string $description): LedgerTransaction

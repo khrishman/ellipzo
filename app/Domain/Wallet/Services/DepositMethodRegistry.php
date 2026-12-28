@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Services;
 
 use App\Domain\Wallet\Contracts\DepositGateway;
+use App\Domain\Wallet\Crypto\CryptoNetwork;
 use App\Domain\Wallet\Data\DepositMethod;
 
 /**
@@ -30,14 +31,55 @@ final class DepositMethodRegistry
     }
 
     /**
-     * Methods an advertiser can use for a new deposit, one way or the
-     * other.
+     * Methods an advertiser in this country can use for a new deposit,
+     * one way or the other.
      *
      * @return array<string, DepositMethod>
      */
-    public function available(): array
+    public function available(?string $countryCode): array
     {
-        return array_filter($this->all(), fn (DepositMethod $method): bool => $method->acceptsManual() || $this->acceptsOnline($method));
+        return array_filter(
+            $this->all(),
+            fn (DepositMethod $method): bool => $method->availableIn($countryCode) && ($method->acceptsManual() || $this->acceptsOnline($method)),
+        );
+    }
+
+    /**
+     * Keys of every crypto method on a network with this address format
+     * (a transaction hash is unique on its chain, whichever coin it
+     * moved).
+     *
+     * @return list<string>
+     */
+    public function keysInFamily(CryptoNetwork $network): array
+    {
+        return array_values(array_map(
+            fn (DepositMethod $method): string => $method->key,
+            array_filter($this->all(), fn (DepositMethod $method): bool => $method->network?->family() === $network->family()),
+        ));
+    }
+
+    /**
+     * Whether an address is one of Ellipzo's own receiving addresses on a
+     * network of the same address format.
+     */
+    public function isOwnAddress(CryptoNetwork $network, string $address): bool
+    {
+        $address = $network->normaliseAddress($address);
+
+        if ($address === null) {
+            return false;
+        }
+
+        foreach ($this->all() as $method) {
+            if ($method->network?->family() === $network->family()
+                && $method->account !== null
+                && $method->network->normaliseAddress($method->account) === $address) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function find(string $key): ?DepositMethod
@@ -51,7 +93,7 @@ final class DepositMethodRegistry
      */
     public function acceptsOnline(DepositMethod $method): bool
     {
-        if (! $method->wantsOnline() || $this->quotedRate() === null) {
+        if (! $method->wantsOnline() || $this->quotedRateFor($method) === null) {
             return false;
         }
 
@@ -71,6 +113,16 @@ final class DepositMethodRegistry
         $gateway = app($method->gateway);
 
         return $gateway instanceof DepositGateway ? $gateway : null;
+    }
+
+    /**
+     * The rate an online deposit with this method is credited at: one USD
+     * per coin for a USD-pegged method, otherwise the configured
+     * NPR-per-USD rate.
+     */
+    public function quotedRateFor(DepositMethod $method): ?string
+    {
+        return $method->usdPegged ? DepositService::PEGGED_RATE : $this->quotedRate();
     }
 
     /**

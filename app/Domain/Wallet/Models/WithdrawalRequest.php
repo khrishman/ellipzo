@@ -34,6 +34,8 @@ class WithdrawalRequest extends Model
         'payout_mode',
         'destination',
         'amount_atomic',
+        'fee_atomic',
+        'payout_network',
         'currency_code',
         'hold_transaction_id',
         'correlation_id',
@@ -56,6 +58,8 @@ class WithdrawalRequest extends Model
             'currency_code' => Currency::class,
             'amount_atomic' => 'integer',
             'payout_amount_minor' => 'integer',
+            'payout_decimals' => 'integer',
+            'fee_atomic' => 'integer',
             'open_flag' => 'integer',
             'claimed_at' => 'datetime',
             'paid_at' => 'datetime',
@@ -69,6 +73,20 @@ class WithdrawalRequest extends Model
     public function amount(): Money
     {
         return Money::fromAtomic($this->amount_atomic, Currency::USD);
+    }
+
+    /**
+     * The method's fee kept from this withdrawal, fixed when it was
+     * requested. The user is sent amount() minus this.
+     */
+    public function fee(): Money
+    {
+        return Money::fromAtomic((int) ($this->fee_atomic ?? 0), Currency::USD);
+    }
+
+    public function amountToSend(): Money
+    {
+        return $this->amount()->subtract($this->fee());
     }
 
     /**

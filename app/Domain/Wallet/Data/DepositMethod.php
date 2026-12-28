@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Data;
 
 use App\Domain\Wallet\Contracts\DepositGateway;
+use App\Domain\Wallet\Crypto\CryptoNetwork;
+use App\Domain\Wallet\Services\MinorAmount;
 use InvalidArgumentException;
 
 /**
@@ -16,6 +18,11 @@ use InvalidArgumentException;
  * staff confirm the payment) and/or online through its gateway. Whether
  * the online way is really usable also depends on the gateway's keys and
  * the exchange rate, which DepositMethodRegistry checks.
+ *
+ * A crypto method names its network: the account is then Ellipzo's
+ * wallet address on that network, and the manual reference is the
+ * transaction hash. A USD-pegged method (USDT, USDC) is credited one USD
+ * per coin, so no exchange rate is asked for.
  */
 final readonly class DepositMethod
 {
@@ -34,6 +41,12 @@ final readonly class DepositMethod
         public string $referenceLabel,
         public string $referencePattern,
         public ?string $gateway = null,
+        public ?CryptoNetwork $network = null,
+        public bool $usdPegged = false,
+        public CountryRule $countries = new CountryRule,
+        public ?int $minimumMinor = null,
+        public ?int $maximumMinor = null,
+        public ?string $gatewayCurrency = null,
     ) {
         if (preg_match('/^[a-z0-9_-]{1,40}$/', $key) !== 1) {
             throw new InvalidArgumentException('Deposit method keys must be 1-40 lowercase letters, digits, dashes or underscores.');
@@ -43,8 +56,12 @@ final readonly class DepositMethod
             throw new InvalidArgumentException("Deposit method [{$key}] has an invalid reference pattern.");
         }
 
-        if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw new InvalidArgumentException("Deposit method [{$key}] needs a three-letter currency.");
+        if (preg_match('/^[A-Z][A-Z0-9]{2,9}$/', $currency) !== 1) {
+            throw new InvalidArgumentException("Deposit method [{$key}] needs a currency code of 3 to 10 capital letters or digits.");
+        }
+
+        if ($network !== null && $account !== null && $network->normaliseAddress($account) === null) {
+            throw new InvalidArgumentException("Deposit method [{$key}] account is not a valid {$network->label()} address.");
         }
 
         if ($gateway !== null && ! is_subclass_of($gateway, DepositGateway::class)) {
@@ -59,6 +76,18 @@ final readonly class DepositMethod
     {
         $account = isset($config['account']) ? trim((string) $config['account']) : '';
         $gateway = isset($config['gateway']) && $config['gateway'] !== '' ? (string) $config['gateway'] : null;
+        $networkValue = isset($config['network']) ? trim((string) $config['network']) : '';
+        $network = $networkValue === '' ? null : CryptoNetwork::tryFrom($networkValue);
+
+        if ($networkValue !== '' && $network === null) {
+            throw new InvalidArgumentException("Deposit method [{$key}] has an unknown network [{$networkValue}].");
+        }
+
+        if ($network !== null && $account !== '') {
+            $account = $network->normaliseAddress($account) ?? $account;
+        }
+
+        $gatewayCurrency = isset($config['gateway_currency']) ? trim((string) $config['gateway_currency']) : '';
 
         return new self(
             key: $key,
@@ -69,9 +98,15 @@ final readonly class DepositMethod
             currency: (string) ($config['currency'] ?? 'NPR'),
             account: $account === '' ? null : $account,
             accountName: (string) ($config['account_name'] ?? 'Ellipzo'),
-            referenceLabel: (string) ($config['reference_label'] ?? 'Transaction ID'),
+            referenceLabel: (string) ($config['reference_label'] ?? ($network !== null ? 'Transaction hash' : 'Transaction ID')),
             referencePattern: (string) ($config['reference_pattern'] ?? '/^[A-Za-z0-9-]{6,40}$/'),
             gateway: $gateway,
+            network: $network,
+            usdPegged: (bool) ($config['usd_pegged'] ?? false),
+            countries: CountryRule::fromConfig($config['countries'] ?? null, $config['except_countries'] ?? null, "Deposit method [{$key}]"),
+            minimumMinor: self::limit($config['minimum'] ?? null, $key, 'minimum'),
+            maximumMinor: self::limit($config['maximum_per_request'] ?? null, $key, 'maximum_per_request'),
+            gatewayCurrency: $gatewayCurrency === '' ? null : $gatewayCurrency,
         );
     }
 
@@ -94,9 +129,34 @@ final readonly class DepositMethod
         return $this->enabled && $this->onlineEnabled && $this->gateway !== null;
     }
 
+    public function availableIn(?string $countryCode): bool
+    {
+        return $this->countries->allows($countryCode);
+    }
+
     public function acceptsReference(string $reference): bool
     {
-        return strlen($reference) <= 100 && preg_match($this->referencePattern, $reference) === 1;
+        return $this->normaliseReference($reference) !== null;
+    }
+
+    /**
+     * The manual reference in standard form (a crypto transaction hash is
+     * lowercased and given its network's prefix, so the same hash always
+     * matches), or null when it isn't valid for this method.
+     */
+    public function normaliseReference(string $reference): ?string
+    {
+        $reference = trim($reference);
+
+        if ($reference === '' || strlen($reference) > 100) {
+            return null;
+        }
+
+        if ($this->network !== null) {
+            return $this->network->normaliseTransactionHash($reference);
+        }
+
+        return preg_match($this->referencePattern, $reference) === 1 ? $reference : null;
     }
 
     /**
@@ -108,7 +168,7 @@ final readonly class DepositMethod
     }
 
     /**
-     * @return array{key: string, label: string, currency: string, manual: bool, account: string|null, accountName: string, referenceLabel: string}
+     * @return array<string, mixed>
      */
     public function toArray(): array
     {
@@ -122,6 +182,24 @@ final readonly class DepositMethod
             'account' => $manual ? $this->account : null,
             'accountName' => $this->accountName,
             'referenceLabel' => $this->referenceLabel,
+            'network' => $this->network?->value,
+            'networkLabel' => $this->network?->label(),
+            'usdPegged' => $this->usdPegged,
         ];
+    }
+
+    private static function limit(mixed $value, string $key, string $field): ?int
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return null;
+        }
+
+        $minor = MinorAmount::parse((string) $value);
+
+        if ($minor === null) {
+            throw new InvalidArgumentException("Deposit method [{$key}] {$field} must be a positive amount.");
+        }
+
+        return $minor;
     }
 }

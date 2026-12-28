@@ -33,6 +33,7 @@ class DepositRequest extends Model
         'user_id',
         'deposit_method',
         'deposit_mode',
+        'network',
         'amount_minor',
         'currency',
         'external_reference',
@@ -51,6 +52,8 @@ class DepositRequest extends Model
         'credited_amount_atomic',
         'credit_transaction_id',
         'gateway_token',
+        'gateway_pay_address',
+        'gateway_pay_amount',
         'gateway_transaction_id',
         'gateway_reference_key',
     ];

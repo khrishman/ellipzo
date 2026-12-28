@@ -17,6 +17,12 @@ interface PayoutMethod {
     mode: 'automatic' | 'manual';
     destinationLabel: string;
     payoutCurrency: string;
+    network: string | null;
+    networkLabel: string | null;
+    destinationHint: string | null;
+    minimum: string | null;
+    fee: string;
+    feeFreeFrom: string | null;
 }
 
 interface WithdrawalItem {
@@ -24,6 +30,9 @@ interface WithdrawalItem {
     methodLabel: string;
     destination: string;
     amount: MoneyAmount;
+    fee: MoneyAmount;
+    amountToSend: MoneyAmount;
+    networkLabel: string | null;
     status: 'pending' | 'processing' | 'paid' | 'rejected' | 'cancelled';
     statusLabel: string;
     requestedAt: string | null;
@@ -60,6 +69,20 @@ function formatDate(iso: string | null): string {
 
 function trimAmount(value: string): string {
     return value.replace(/\.?0+$/, '');
+}
+
+function isZero(value: string): boolean {
+    return Number(value) === 0;
+}
+
+function feeHint(method: PayoutMethod, currency: string): string | null {
+    if (isZero(method.fee)) {
+        return null;
+    }
+
+    return method.feeFreeFrom
+        ? `A fee of ${trimAmount(method.fee)} ${currency} is kept from withdrawals under ${trimAmount(method.feeFreeFrom)} ${currency}.`
+        : `A fee of ${trimAmount(method.fee)} ${currency} is kept from each withdrawal.`;
 }
 
 function BalanceCard({ label, amount, hint }: { label: string; amount: MoneyAmount; hint: string }) {
@@ -163,10 +186,20 @@ export default function Withdrawals({ balances, methods, limits, canRequest, blo
                                     </option>
                                 ))}
                             </select>
-                            {selectedMethod?.mode === 'manual' && (
-                                <p className="text-caption mt-1.5 text-neutral-500">
-                                    Paid by hand in {selectedMethod.payoutCurrency}, at the rate on the day we send it.
-                                </p>
+                            {selectedMethod?.network ? (
+                                <div className="mt-2 rounded-md border border-warning-border bg-warning-bg px-3 py-2" data-testid="network-notice">
+                                    <p className="text-body font-semibold text-neutral-900">Network: {selectedMethod.networkLabel}</p>
+                                    <p className="text-caption mt-1 text-neutral-700">
+                                        We send {selectedMethod.payoutCurrency} on this network only. Use a wallet address on{' '}
+                                        {selectedMethod.networkLabel}: coins sent to an address on another network can't be recovered.
+                                    </p>
+                                </div>
+                            ) : (
+                                selectedMethod?.mode === 'manual' && (
+                                    <p className="text-caption mt-1.5 text-neutral-500">
+                                        Paid by hand in {selectedMethod.payoutCurrency}, at the rate on the day we send it.
+                                    </p>
+                                )
                             )}
                             {errors.method && <p className="text-body-sm mt-1.5 text-danger-text">{errors.method}</p>}
                         </div>
@@ -178,14 +211,18 @@ export default function Withdrawals({ balances, methods, limits, canRequest, blo
                             <input
                                 id="destination"
                                 type="text"
-                                inputMode="numeric"
+                                inputMode={selectedMethod?.network ? 'text' : 'numeric'}
                                 autoComplete="off"
+                                spellCheck={false}
                                 required
                                 value={data.destination}
                                 onChange={(e) => setData('destination', e.target.value)}
                                 aria-invalid={errors.destination ? 'true' : undefined}
                                 className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
                             />
+                            {selectedMethod?.destinationHint && (
+                                <p className="text-caption mt-1.5 text-neutral-500">{selectedMethod.destinationHint}</p>
+                            )}
                             {errors.destination && <p className="text-body-sm mt-1.5 text-danger-text">{errors.destination}</p>}
                         </div>
 
@@ -205,8 +242,10 @@ export default function Withdrawals({ balances, methods, limits, canRequest, blo
                                 className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
                             />
                             <p id="amount-hint" className="text-caption mt-1.5 text-neutral-500">
-                                Between {trimAmount(limits.minimum)} and {trimAmount(limits.maximumPerRequest)} {limits.currency} per request, up to{' '}
-                                {trimAmount(limits.daily)} a day and {trimAmount(limits.rolling30Days)} in 30 days.
+                                Between {trimAmount(selectedMethod?.minimum ?? limits.minimum)} and {trimAmount(limits.maximumPerRequest)}{' '}
+                                {limits.currency} per request, up to {trimAmount(limits.daily)} a day and {trimAmount(limits.rolling30Days)} in 30
+                                days.
+                                {selectedMethod && feeHint(selectedMethod, limits.currency) && <> {feeHint(selectedMethod, limits.currency)}</>}
                             </p>
                             {errors.amount && <p className="text-body-sm mt-1.5 text-danger-text">{errors.amount}</p>}
                         </div>
@@ -233,14 +272,24 @@ export default function Withdrawals({ balances, methods, limits, canRequest, blo
                             {withdrawals.map((item) => (
                                 <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
                                     <div className="space-y-1">
-                                        <p className="text-body font-medium text-neutral-900">
+                                        <p className="text-body font-medium break-all text-neutral-900">
                                             {item.amount.formatted} {item.amount.currency} to {item.methodLabel} ({item.destination})
                                         </p>
+                                        {!isZero(item.fee.formatted) && (
+                                            <p className="text-caption text-neutral-500">
+                                                Fee {item.fee.formatted} {item.fee.currency}, so {item.amountToSend.formatted}{' '}
+                                                {item.amountToSend.currency} is sent
+                                            </p>
+                                        )}
                                         <p className="text-body-sm text-neutral-600">
                                             {item.statusLabel} &middot; requested {formatDate(item.requestedAt)}
                                             {item.paidAt && <> &middot; paid {formatDate(item.paidAt)}</>}
                                         </p>
-                                        {item.reference && <p className="text-caption text-neutral-500">Reference: {item.reference}</p>}
+                                        {item.reference && (
+                                            <p className="text-caption break-all text-neutral-500">
+                                                {item.networkLabel ? 'Transaction hash' : 'Reference'}: {item.reference}
+                                            </p>
+                                        )}
                                         {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
                                     </div>
                                     {item.canCancel && (

@@ -35,6 +35,10 @@ interface QueueItem {
     reference: string | null;
     payoutAmount: string | null;
     rejectionReason: string | null;
+    fee?: MoneyAmount;
+    amountToSend?: MoneyAmount;
+    networkLabel?: string | null;
+    referenceUrl?: string | null;
 }
 
 interface PayoutQueueProps {
@@ -68,14 +72,33 @@ function PayForm({ item, onDone }: { item: QueueItem; onDone: () => void }) {
 
     return (
         <form onSubmit={submit} className="mt-3 space-y-3 rounded-md border border-neutral-200 p-3">
-            <p className="text-body-sm text-neutral-700">
-                Send {item.amount.formatted} {item.amount.currency}
-                {item.payoutMode === 'manual' && item.payoutCurrency ? ` (in ${item.payoutCurrency})` : ''} to {item.methodLabel} {item.destination},
-                then record it here.
-            </p>
+            {item.networkLabel ? (
+                <div className="text-body-sm rounded-md border border-warning-border bg-warning-bg p-3 text-neutral-800" data-testid="crypto-send">
+                    <p>
+                        Send{' '}
+                        <span className="font-semibold">
+                            {(item.amountToSend ?? item.amount).formatted} {item.payoutCurrency}
+                        </span>{' '}
+                        on <span className="font-semibold">{item.networkLabel}</span> to:
+                    </p>
+                    <p className="mt-1 font-mono text-sm font-semibold break-all text-neutral-900">{item.destination}</p>
+                    {item.fee && Number(item.fee.formatted) > 0 && (
+                        <p className="text-caption mt-1 text-neutral-700">
+                            The user asked for {item.amount.formatted} {item.amount.currency}; the {item.fee.formatted} {item.fee.currency} fee stays
+                            with Ellipzo. Send one transfer for this withdrawal only, then record its transaction hash here.
+                        </p>
+                    )}
+                </div>
+            ) : (
+                <p className="text-body-sm text-neutral-700">
+                    Send {(item.amountToSend ?? item.amount).formatted} {item.amount.currency}
+                    {item.payoutMode === 'manual' && item.payoutCurrency ? ` (in ${item.payoutCurrency})` : ''} to {item.methodLabel}{' '}
+                    {item.destination}, then record it here.
+                </p>
+            )}
             <div>
                 <label htmlFor={`reference-${item.id}`} className="text-label block text-neutral-700">
-                    Provider transaction reference
+                    {item.networkLabel ? 'Transaction hash' : 'Provider transaction reference'}
                 </label>
                 <input
                     id={`reference-${item.id}`}
@@ -255,7 +278,18 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                             </p>
                                             {item.reference && (
                                                 <p className="text-caption text-neutral-500">
-                                                    Reference {item.reference}
+                                                    {item.referenceUrl ? (
+                                                        <a
+                                                            href={item.referenceUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="focus-ring rounded-sm break-all text-brand-700 underline"
+                                                        >
+                                                            Transaction {item.reference}
+                                                        </a>
+                                                    ) : (
+                                                        <>Reference {item.reference}</>
+                                                    )}
                                                     {item.payoutAmount && <> &middot; sent {item.payoutAmount}</>}
                                                 </p>
                                             )}

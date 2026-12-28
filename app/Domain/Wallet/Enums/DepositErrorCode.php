@@ -32,6 +32,8 @@ enum DepositErrorCode: string
     case InvalidReason = 'invalid_reason';
     case WholeRupeesOnly = 'whole_rupees_only';
     case GatewayUnavailable = 'gateway_unavailable';
+    case MethodNotInCountry = 'method_not_in_country';
+    case InvalidTransactionHash = 'invalid_transaction_hash';
 
     public function message(): string
     {
@@ -57,6 +59,8 @@ enum DepositErrorCode: string
             self::InvalidReason => 'Give a short reason (up to 255 characters) - the advertiser will see it.',
             self::WholeRupeesOnly => 'Online payments take whole rupees, like 5000.',
             self::GatewayUnavailable => 'We couldn\'t open the payment page just now, and nothing was charged. Please try again in a few minutes.',
+            self::MethodNotInCountry => 'That deposit method is not offered in your country.',
+            self::InvalidTransactionHash => 'Enter the transaction hash (TxID) of your transfer on this network, copied from your wallet or a block explorer.',
         };
     }
 }

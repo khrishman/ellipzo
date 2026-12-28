@@ -2,6 +2,7 @@
 
 use App\Domain\Wallet\Gateways\EsewaGateway;
 use App\Domain\Wallet\Gateways\KhaltiGateway;
+use App\Domain\Wallet\Gateways\NowPaymentsGateway;
 
 /*
 |--------------------------------------------------------------------------
@@ -35,7 +36,23 @@ use App\Domain\Wallet\Gateways\KhaltiGateway;
 |
 | All limits are placeholders until finalised.
 |
+| countries / except_countries limit where a method is offered (a list or
+| a comma-separated string of ISO country codes; empty "countries" means
+| every country). The advertiser's country must also have deposits and
+| advertising switched on in country settings.
+|
+| Crypto methods (network set): "account" is Ellipzo's own wallet address
+| on that network, checked when config loads; the manual reference is the
+| transaction hash. usd_pegged methods (USDT, USDC) are credited one USD
+| per coin with no exchange rate, and amounts and limits are in the coin.
+| Online crypto goes through NOWPayments: gateway_currency is NOWPayments'
+| code for the coin on that network. Off until the merchant account is
+| approved and its keys are set below.
+|
 */
+
+$cryptoCountries = env('DEPOSIT_CRYPTO_COUNTRIES', '');
+$cryptoExceptCountries = env('DEPOSIT_CRYPTO_EXCEPT_COUNTRIES', 'NP');
 
 return [
     'methods' => [
@@ -50,6 +67,7 @@ return [
             'account_name' => env('DEPOSIT_ESEWA_ACCOUNT_NAME', 'Ellipzo'),
             'reference_label' => 'eSewa transaction ID',
             'reference_pattern' => '/^[A-Za-z0-9-]{6,40}$/',
+            'countries' => env('DEPOSIT_ESEWA_COUNTRIES', 'NP'),
         ],
         'khalti' => [
             'label' => 'Khalti',
@@ -62,6 +80,62 @@ return [
             'account_name' => env('DEPOSIT_KHALTI_ACCOUNT_NAME', 'Ellipzo'),
             'reference_label' => 'Khalti transaction ID',
             'reference_pattern' => '/^[A-Za-z0-9-]{6,40}$/',
+            'countries' => env('DEPOSIT_KHALTI_COUNTRIES', 'NP'),
+        ],
+
+        'usdt-trc20' => [
+            'label' => 'USDT (TRC20)',
+            'enabled' => (bool) env('DEPOSIT_USDT_TRC20_ENABLED', true),
+            'manual' => (bool) env('DEPOSIT_USDT_TRC20_MANUAL', true),
+            'online' => (bool) env('DEPOSIT_USDT_TRC20_ONLINE', false),
+            'gateway' => NowPaymentsGateway::class,
+            'gateway_currency' => env('DEPOSIT_USDT_TRC20_NOWPAYMENTS_CODE', 'usdttrc20'),
+            'currency' => 'USDT',
+            'network' => 'trc20',
+            'usd_pegged' => true,
+            'account' => env('DEPOSIT_USDT_TRC20_ADDRESS'),
+            'account_name' => 'Ellipzo',
+            'reference_label' => 'Transaction hash (TxID)',
+            'countries' => $cryptoCountries,
+            'except_countries' => $cryptoExceptCountries,
+            'minimum' => env('DEPOSIT_CRYPTO_MINIMUM', '10'),
+            'maximum_per_request' => env('DEPOSIT_CRYPTO_MAXIMUM', '5000'),
+        ],
+        'usdt-bep20' => [
+            'label' => 'USDT (BEP20)',
+            'enabled' => (bool) env('DEPOSIT_USDT_BEP20_ENABLED', true),
+            'manual' => (bool) env('DEPOSIT_USDT_BEP20_MANUAL', true),
+            'online' => (bool) env('DEPOSIT_USDT_BEP20_ONLINE', false),
+            'gateway' => NowPaymentsGateway::class,
+            'gateway_currency' => env('DEPOSIT_USDT_BEP20_NOWPAYMENTS_CODE', 'usdtbsc'),
+            'currency' => 'USDT',
+            'network' => 'bep20',
+            'usd_pegged' => true,
+            'account' => env('DEPOSIT_USDT_BEP20_ADDRESS'),
+            'account_name' => 'Ellipzo',
+            'reference_label' => 'Transaction hash (TxID)',
+            'countries' => $cryptoCountries,
+            'except_countries' => $cryptoExceptCountries,
+            'minimum' => env('DEPOSIT_CRYPTO_MINIMUM', '10'),
+            'maximum_per_request' => env('DEPOSIT_CRYPTO_MAXIMUM', '5000'),
+        ],
+        'usdc-sol' => [
+            'label' => 'USDC (Solana)',
+            'enabled' => (bool) env('DEPOSIT_USDC_SOL_ENABLED', true),
+            'manual' => (bool) env('DEPOSIT_USDC_SOL_MANUAL', true),
+            'online' => (bool) env('DEPOSIT_USDC_SOL_ONLINE', false),
+            'gateway' => NowPaymentsGateway::class,
+            'gateway_currency' => env('DEPOSIT_USDC_SOL_NOWPAYMENTS_CODE', 'usdcsol'),
+            'currency' => 'USDC',
+            'network' => 'solana',
+            'usd_pegged' => true,
+            'account' => env('DEPOSIT_USDC_SOL_ADDRESS'),
+            'account_name' => 'Ellipzo',
+            'reference_label' => 'Transaction signature (TxID)',
+            'countries' => $cryptoCountries,
+            'except_countries' => $cryptoExceptCountries,
+            'minimum' => env('DEPOSIT_CRYPTO_MINIMUM', '10'),
+            'maximum_per_request' => env('DEPOSIT_CRYPTO_MAXIMUM', '5000'),
         ],
     ],
 
@@ -113,6 +187,17 @@ return [
             'environment' => env('KHALTI_ENVIRONMENT', 'test'),
             'secret_key' => env('KHALTI_SECRET_KEY'),
             'base_url' => env('KHALTI_BASE_URL'),
+        ],
+
+        // NOWPayments: environment is sandbox or live (a sandbox account
+        // is separate, at account-sandbox.nowpayments.io). The IPN secret
+        // signs payment callbacks; without it no callback is asked for and
+        // the schedule's checks alone pick payments up.
+        'nowpayments' => [
+            'environment' => env('NOWPAYMENTS_ENVIRONMENT', 'sandbox'),
+            'api_key' => env('NOWPAYMENTS_API_KEY'),
+            'ipn_secret' => env('NOWPAYMENTS_IPN_SECRET'),
+            'base_url' => env('NOWPAYMENTS_BASE_URL'),
         ],
     ],
 

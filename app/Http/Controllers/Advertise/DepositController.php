@@ -63,7 +63,8 @@ final class DepositController extends Controller
     /**
      * Starts an online payment and sends the advertiser to the gateway.
      * Khalti gives a payment page to open; eSewa needs a form posted from
-     * the browser, so the advertiser goes to our own page that posts it.
+     * the browser, so the advertiser goes to our own page that posts it;
+     * NOWPayments gives a wallet address to send the coin to.
      */
     public function startOnline(StartOnlineDepositRequest $request): SymfonyResponse
     {
@@ -75,6 +76,12 @@ final class DepositController extends Controller
             );
         } catch (DepositException $exception) {
             return back()->withErrors([self::fieldFor($exception->reason) => $exception->getMessage()])->withInput();
+        }
+
+        // NOWPayments gives an address and amount to send; the Funds page
+        // shows them on the deposit.
+        if ($start->isAddress()) {
+            return redirect()->route('advertise.funds.index')->with('status', 'deposit-send-crypto');
         }
 
         return Inertia::location($start->isForm()
@@ -142,12 +149,14 @@ final class DepositController extends Controller
     private static function fieldFor(DepositErrorCode $reason): string
     {
         return match ($reason) {
-            DepositErrorCode::UnknownMethod => 'method',
+            DepositErrorCode::UnknownMethod,
+            DepositErrorCode::MethodNotInCountry => 'method',
             DepositErrorCode::InvalidAmount,
             DepositErrorCode::WholeRupeesOnly,
             DepositErrorCode::BelowMinimum,
             DepositErrorCode::AboveMaximum => 'amount',
             DepositErrorCode::InvalidReference,
+            DepositErrorCode::InvalidTransactionHash,
             DepositErrorCode::DuplicateReference => 'reference',
             DepositErrorCode::InvalidProof => 'proof',
             default => 'deposit',

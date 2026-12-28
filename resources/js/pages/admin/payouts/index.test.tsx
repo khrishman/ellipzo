@@ -130,4 +130,39 @@ describe('Payout queue', () => {
 
         expect(mockPost).toHaveBeenCalledWith('/admin/payouts/01jxyz/clear-review', { note: 'Same family, checked by phone' });
     });
+
+    it('tells staff the network, address and amount after the fee for a crypto payout', async () => {
+        const user = userEvent.setup();
+        render(
+            <PayoutQueue
+                withdrawals={[
+                    item({
+                        methodLabel: 'USDT (TRC20)',
+                        payoutCurrency: 'USDT',
+                        destination: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t',
+                        amount: { atomic: '8000000', formatted: '8.00', currency: 'USD' },
+                        fee: { atomic: '500000', formatted: '0.50', currency: 'USD' },
+                        amountToSend: { atomic: '7500000', formatted: '7.50', currency: 'USD' },
+                        networkLabel: 'TRON (TRC20)',
+                        status: 'processing',
+                        statusLabel: 'Being paid',
+                        claimedBy: 'Me',
+                        claimedByViewer: true,
+                    }),
+                ]}
+                filter="open"
+                filters={['open']}
+                canProcess
+            />,
+        );
+
+        await user.click(screen.getByRole('button', { name: /mark paid/i }));
+
+        expect(screen.getByTestId('crypto-send')).toHaveTextContent('Send 7.50 USDT on TRON (TRC20) to:TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
+        await user.type(screen.getByLabelText('Transaction hash'), 'ab'.repeat(32));
+        await user.type(screen.getByLabelText('Amount actually sent (USDT)'), '7.5');
+        await user.click(screen.getByRole('button', { name: /mark as paid/i }));
+
+        expect(mockPost).toHaveBeenCalledWith('/admin/payouts/01jxyz/paid', { reference: 'ab'.repeat(32), payout_amount: '7.5' });
+    });
 });

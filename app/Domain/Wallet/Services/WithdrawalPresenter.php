@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Services;
 
 use App\Domain\Shared\Money\Money;
+use App\Domain\Wallet\Crypto\CryptoNetwork;
 use App\Domain\Wallet\Data\WithdrawalLimits;
 use App\Domain\Wallet\Enums\WithdrawalStatus;
 use App\Domain\Wallet\Models\WithdrawalRequest;
@@ -46,7 +47,7 @@ final class WithdrawalPresenter
                 'locked' => self::money($this->balanceReader->currentBalance($accounts->earningHeld)->balance),
                 'paid' => self::money($this->withdrawals->paidTotalFor($user)),
             ],
-            'methods' => array_values(array_map(fn ($method) => $method->toArray(), $this->payoutMethods->enabled())),
+            'methods' => array_values(array_map(fn ($method) => $method->toArray(), $this->payoutMethods->availableIn($user->profile?->country_code))),
             'limits' => WithdrawalLimits::fromConfig()->toArray(),
             'canRequest' => $problem === null && $open === null,
             'blockedReason' => $problem?->message() ?? ($open !== null ? 'You already have a withdrawal in progress.' : null),
@@ -70,6 +71,8 @@ final class WithdrawalPresenter
                 ],
                 'payoutMode' => $w->payout_mode->value,
                 'payoutCurrency' => $this->payoutMethods->find($w->payout_method)?->payoutCurrency,
+                'payoutDecimals' => $this->payoutMethods->find($w->payout_method)?->payoutDecimals ?? 2,
+                'referenceUrl' => $this->explorerUrl($w),
                 'claimedBy' => $w->claimer?->name,
                 'claimedAt' => $w->claimed_at?->toIso8601String(),
                 'claimExpired' => $w->status === WithdrawalStatus::Processing && $this->withdrawals->claimHasExpired($w),
@@ -80,7 +83,7 @@ final class WithdrawalPresenter
                 'heldForReview' => $w->isHeldForReview(),
                 'reviewClearedBy' => $w->review_cleared_at !== null ? $w->reviewClearer?->name : null,
                 'payoutAmount' => $w->payout_amount_minor !== null
-                    ? number_format($w->payout_amount_minor / 100, 2, '.', '').' '.$w->payout_currency
+                    ? WithdrawalService::formatPayoutMinor($w->payout_amount_minor, $w->payout_decimals ?? 2).' '.$w->payout_currency
                     : null,
             ];
         })->all();
@@ -107,6 +110,9 @@ final class WithdrawalPresenter
             'methodLabel' => $this->payoutMethods->find($w->payout_method)?->label ?? $w->payout_method,
             'destination' => $w->destination,
             'amount' => self::money($w->amount()),
+            'fee' => self::money($w->fee()),
+            'amountToSend' => self::money($w->amountToSend()),
+            'networkLabel' => CryptoNetwork::tryFrom((string) $w->payout_network)?->label(),
             'status' => $w->status->value,
             'statusLabel' => $w->status->label(),
             'requestedAt' => $w->created_at?->toIso8601String(),
@@ -114,6 +120,13 @@ final class WithdrawalPresenter
             'reference' => $w->external_reference,
             'rejectionReason' => $w->rejection_reason,
         ];
+    }
+
+    private function explorerUrl(WithdrawalRequest $w): ?string
+    {
+        $network = CryptoNetwork::tryFrom((string) $w->payout_network);
+
+        return $network !== null && $w->external_reference !== null ? $network->explorerTransactionUrl($w->external_reference) : null;
     }
 
     /**

@@ -41,14 +41,18 @@ use Throwable;
 /**
  * The only path by which an advertiser's deposit reaches their balance.
  *
- * Manual deposits (eSewa and Khalti at launch): the advertiser pays
+ * Manual deposits (eSewa, Khalti and crypto): the advertiser pays
  * Ellipzo's wallet and sends a request with the wallet's transaction ID.
  * Finance staff claim it, find the payment in the merchant wallet, and
  * approve it with the amount that really arrived and an NPR-per-USD rate,
- * or reject it with a reason the advertiser can read.
+ * or reject it with a reason the advertiser can read. For crypto the
+ * advertiser sends USDT or USDC to Ellipzo's wallet address and gives the
+ * transaction hash; staff check it on a block explorer, and a USD-pegged
+ * coin is credited one USD per coin.
  *
- * Online deposits (eSewa ePay, Khalti web checkout): startOnline() opens
- * a payment on the gateway's own page. checkOnline() asks the gateway,
+ * Online deposits (eSewa ePay, Khalti web checkout, NOWPayments for
+ * crypto): startOnline() opens a payment on the gateway's own page, or
+ * for NOWPayments gives an address and amount to send. checkOnline() asks the gateway,
  * server to server, what happened - on the advertiser's return, from the
  * deposits:check-online schedule, or when staff press "Check with
  * provider". Only a confirmed payment of exactly the deposit's amount, with
@@ -82,6 +86,12 @@ final class DepositService
 
     private const array PROOF_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+    /**
+     * The rate a USD-pegged coin (USDT, USDC) is credited at: one USD per
+     * coin, as NPR-style "units per USD" so the same credit maths applies.
+     */
+    public const string PEGGED_RATE = '1.0000';
+
     /** Largest amount staff can record as received: NPR 100,000,000.00. */
     private const int MAX_RECEIVED_MINOR = 10_000_000_000;
 
@@ -112,7 +122,7 @@ final class DepositService
             throw DepositException::because(DepositErrorCode::InvalidAmount);
         }
 
-        $limits = DepositLimits::fromConfig();
+        $limits = DepositLimits::forMethod($method);
 
         if ($amountMinor < $limits->minimumMinor) {
             throw DepositException::because(DepositErrorCode::BelowMinimum);
@@ -122,13 +132,19 @@ final class DepositService
             throw DepositException::because(DepositErrorCode::AboveMaximum);
         }
 
-        $reference = trim($reference);
+        $normalisedReference = $method->normaliseReference($reference);
 
-        if (! $method->acceptsReference($reference)) {
-            throw DepositException::because(DepositErrorCode::InvalidReference);
+        if ($normalisedReference === null) {
+            throw DepositException::because($method->network !== null ? DepositErrorCode::InvalidTransactionHash : DepositErrorCode::InvalidReference);
         }
 
+        $reference = $normalisedReference;
+
         $this->assertUserCanDeposit($user);
+
+        if (! $method->availableIn($user->profile?->country_code)) {
+            throw DepositException::because(DepositErrorCode::MethodNotInCountry);
+        }
 
         if ($proof !== null) {
             $this->assertValidProof($proof);
@@ -162,8 +178,10 @@ final class DepositService
 
                     $referenceKey = self::referenceKey($reference);
 
+                    // A crypto transaction hash is unique on its chain, so it
+                    // is checked across every method of that address format.
                     $taken = DepositRequest::query()
-                        ->where('deposit_method', $method->key)
+                        ->whereIn('deposit_method', $method->network !== null ? $this->depositMethods->keysInFamily($method->network) : [$method->key])
                         ->where(fn ($query) => $query
                             ->where('reference_lock', $referenceKey)
                             ->orWhere('gateway_reference_key', $referenceKey))
@@ -177,6 +195,7 @@ final class DepositService
                     $deposit->user_id = $user->id;
                     $deposit->deposit_method = $method->key;
                     $deposit->deposit_mode = DepositMode::Manual;
+                    $deposit->network = $method->network?->value;
                     $deposit->amount_minor = $amountMinor;
                     $deposit->currency = $method->currency;
                     $deposit->external_reference = $reference;
@@ -223,7 +242,7 @@ final class DepositService
         }
 
         $gateway = $this->depositMethods->gatewayFor($method);
-        $rate = $this->depositMethods->quotedRate();
+        $rate = $this->depositMethods->quotedRateFor($method);
 
         if ($gateway === null || $rate === null) {
             throw DepositException::because(DepositErrorCode::UnknownMethod);
@@ -235,11 +254,12 @@ final class DepositService
             throw DepositException::because(DepositErrorCode::InvalidAmount);
         }
 
-        if ($amountMinor % 100 !== 0) {
+        // eSewa and Khalti take whole rupees online.
+        if ($method->currency === 'NPR' && $amountMinor % 100 !== 0) {
             throw DepositException::because(DepositErrorCode::WholeRupeesOnly);
         }
 
-        $limits = DepositLimits::fromConfig();
+        $limits = DepositLimits::forMethod($method);
 
         if ($amountMinor < $limits->minimumMinor) {
             throw DepositException::because(DepositErrorCode::BelowMinimum);
@@ -250,6 +270,10 @@ final class DepositService
         }
 
         $this->assertUserCanDeposit($user);
+
+        if (! $method->availableIn($user->profile?->country_code)) {
+            throw DepositException::because(DepositErrorCode::MethodNotInCountry);
+        }
 
         $deposit = DB::transaction(function () use ($user, $method, $amountMinor, $rate, $limits): DepositRequest {
             return DepositWriteContext::run(function () use ($user, $method, $amountMinor, $rate, $limits): DepositRequest {
@@ -270,6 +294,7 @@ final class DepositService
                 $deposit->user_id = $user->id;
                 $deposit->deposit_method = $method->key;
                 $deposit->deposit_mode = DepositMode::Automatic;
+                $deposit->network = $method->network?->value;
                 $deposit->amount_minor = $amountMinor;
                 $deposit->currency = $method->currency;
                 $deposit->external_reference = $orderId;
@@ -303,10 +328,15 @@ final class DepositService
             throw DepositException::because(DepositErrorCode::GatewayUnavailable, $exception);
         }
 
-        if ($start->token !== null || $start->expiresAt !== null) {
+        if ($start->token !== null || $start->expiresAt !== null || $start->isAddress()) {
             $deposit = $this->inLockedTransaction($deposit, function (DepositRequest $locked) use ($start): DepositRequest {
                 if ($start->token !== null) {
                     $locked->gateway_token = $start->token;
+                }
+
+                if ($start->isAddress()) {
+                    $locked->gateway_pay_address = $start->payAddress;
+                    $locked->gateway_pay_amount = $start->payAmount;
                 }
 
                 if ($start->expiresAt !== null) {
@@ -512,9 +542,12 @@ final class DepositService
     {
         $this->assertStaffCanProcess($staff);
 
-        // An online deposit handed to staff keeps the rate the advertiser
-        // was quoted unless staff type another.
-        [$rateString, $rateE4, $rateSource] = $this->resolveRate($rate, $deposit->quoted_rate);
+        // A USD-pegged coin is always one USD per coin. Otherwise an
+        // online deposit handed to staff keeps the rate the advertiser was
+        // quoted unless staff type another.
+        [$rateString, $rateE4, $rateSource] = $this->depositMethods->find($deposit->deposit_method)?->usdPegged === true
+            ? [self::PEGGED_RATE, 10_000, 'pegged']
+            : $this->resolveRate($rate, $deposit->quoted_rate);
 
         $receivedAmount = $receivedAmount === null ? '' : trim($receivedAmount);
         $receivedMinor = null;
@@ -822,8 +855,8 @@ final class DepositService
             return;
         }
 
-        $rateSource = $locked->quoted_rate !== null ? 'quoted' : 'configured';
-        $parsedRate = self::parseRate($locked->quoted_rate ?? (string) $this->depositMethods->quotedRate());
+        $rateSource = $method->usdPegged ? 'pegged' : ($locked->quoted_rate !== null ? 'quoted' : 'configured');
+        $parsedRate = self::parseRate($method->usdPegged ? self::PEGGED_RATE : ($locked->quoted_rate ?? (string) $this->depositMethods->quotedRate()));
 
         if ($parsedRate === null) {
             $this->handToStaff($locked, 'No exchange rate was set when this payment was confirmed.');
