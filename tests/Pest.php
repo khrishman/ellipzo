@@ -55,3 +55,12 @@ uses(
     BuildsCampaignFixtures::class,
     BuildsReferralFixtures::class,
 )->in('Feature/Referral');
+uses(
+    InsertsRawLedgerRowsForTesting::class,
+    BuildsLedgerPostingFixtures::class,
+    BuildsAdministrativeAdjustmentFixtures::class,
+    BuildsCampaignFixtures::class,
+    BuildsReferralFixtures::class,
+    BuildsWithdrawalFixtures::class,
+    BuildsDepositFixtures::class,
+)->in('Feature/Notification');

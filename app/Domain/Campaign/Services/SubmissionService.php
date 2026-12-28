@@ -10,7 +10,11 @@ use App\Domain\Campaign\Enums\SubmissionStatus;
 use App\Domain\Campaign\Exceptions\CampaignException;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
+use App\Domain\Notification\Services\Notifier;
+use App\Domain\Referral\Models\Referral;
 use App\Domain\Referral\Services\ReferralCommissions;
+use App\Domain\Shared\Money\Currency;
+use App\Domain\Shared\Money\Money;
 use App\Models\AuditEvent;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -41,6 +45,7 @@ final class SubmissionService
         private readonly CampaignLedger $ledger,
         private readonly CampaignService $campaigns,
         private readonly ReferralCommissions $referralCommissions,
+        private readonly Notifier $notifier,
     ) {}
 
     public function submit(User $worker, Campaign $campaign, string $proofText, ?string $proofUrl): CampaignSubmission
@@ -91,6 +96,8 @@ final class SubmissionService
                 $locked->slots_claimed++;
                 $locked->save();
 
+                $this->notifier->submissionReceived($locked);
+
                 return $submission;
             });
         } catch (UniqueConstraintViolationException $exception) {
@@ -124,6 +131,8 @@ final class SubmissionService
             if ($asStaff) {
                 $this->audit($reviewer, 'submission.approved', $locked, $before, 'Submission approved by staff.');
             }
+
+            $this->notifier->submissionApproved($locked, $campaign);
 
             return $locked;
         });
@@ -159,6 +168,8 @@ final class SubmissionService
                 $this->audit($reviewer, 'submission.rejected', $locked, $before, $reason);
             }
 
+            $this->notifier->submissionRejected($locked, $campaign);
+
             return $locked;
         });
     }
@@ -176,6 +187,13 @@ final class SubmissionService
         $now ??= Carbon::now();
         $matured = 0;
 
+        // Totals per user, so each worker and referrer gets one notice for
+        // the whole run rather than one per task.
+        /** @var array<int, array{atomic: int, tasks: int}> $rewards */
+        $rewards = [];
+        /** @var array<int, array{atomic: int, tasks: int}> $referrals */
+        $referrals = [];
+
         $ids = CampaignSubmission::query()
             ->where('status', SubmissionStatus::Approved->value)
             ->whereNull('matured_at')
@@ -185,7 +203,7 @@ final class SubmissionService
             ->pluck('id');
 
         foreach ($ids as $id) {
-            $matured += DB::transaction(function () use ($id, $now): int {
+            $done = DB::transaction(function () use ($id, $now): ?array {
                 $locked = CampaignSubmission::query()->whereKey($id)->lockForUpdate()->first();
 
                 if ($locked === null
@@ -194,17 +212,48 @@ final class SubmissionService
                     || $locked->available_at === null
                     || $locked->available_at->gt($now)
                 ) {
-                    return 0;
+                    return null;
                 }
 
                 $this->ledger->matureSubmission($locked);
-                $this->referralCommissions->payForMaturedSubmission($locked);
+                $commission = $this->referralCommissions->payForMaturedSubmission($locked);
 
                 $locked->matured_at = $now;
                 $locked->save();
 
-                return 1;
+                $referrerId = $commission !== null && $commission->isPositive()
+                    ? Referral::query()->where('referred_id', $locked->worker_id)->value('referrer_id')
+                    : null;
+
+                return [
+                    'worker' => $locked->worker_id,
+                    'atomic' => $locked->worker_amount_atomic,
+                    'referrer' => $referrerId !== null ? (int) $referrerId : null,
+                    'commission' => $referrerId !== null ? $commission?->atomic() : null,
+                ];
             });
+
+            if ($done === null) {
+                continue;
+            }
+
+            $matured++;
+
+            $rewards[$done['worker']]['atomic'] = ($rewards[$done['worker']]['atomic'] ?? 0) + $done['atomic'];
+            $rewards[$done['worker']]['tasks'] = ($rewards[$done['worker']]['tasks'] ?? 0) + 1;
+
+            if ($done['referrer'] !== null && $done['commission'] !== null) {
+                $referrals[$done['referrer']]['atomic'] = ($referrals[$done['referrer']]['atomic'] ?? 0) + $done['commission'];
+                $referrals[$done['referrer']]['tasks'] = ($referrals[$done['referrer']]['tasks'] ?? 0) + 1;
+            }
+        }
+
+        foreach ($rewards as $workerId => $total) {
+            $this->notifier->rewardsAvailable($workerId, Money::fromAtomic($total['atomic'], Currency::USD), $total['tasks']);
+        }
+
+        foreach ($referrals as $referrerId => $total) {
+            $this->notifier->referralEarnings($referrerId, Money::fromAtomic($total['atomic'], Currency::USD), $total['tasks']);
         }
 
         return $matured;

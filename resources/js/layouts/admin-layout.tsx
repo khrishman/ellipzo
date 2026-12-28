@@ -3,6 +3,7 @@ import { Menu } from 'lucide-react';
 import { type PropsWithChildren, useState } from 'react';
 
 import { AdminNav } from '@/components/domain/admin-nav';
+import { NotificationBell } from '@/components/domain/notification-bell';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 
@@ -32,6 +33,7 @@ export default function AdminLayout({ permissions, pageTitle, children }: AdminL
                         Ellipzo
                     </Link>
                     <span className="text-caption rounded-full bg-brand-100 px-2 py-0.5 font-semibold text-brand-700">Admin</span>
+                    <NotificationBell className="ml-auto -mr-3" />
                 </div>
                 <div className="flex-1 overflow-y-auto px-3 py-4">
                     <AdminNav permissions={resolvedPermissions} />
@@ -59,6 +61,7 @@ export default function AdminLayout({ permissions, pageTitle, children }: AdminL
                         Ellipzo
                     </Link>
                     {pageTitle && <span className="text-body-sm truncate text-neutral-500">{pageTitle}</span>}
+                    <NotificationBell className="ml-auto" />
                 </header>
 
                 <main id="main-content" className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 lg:px-8">

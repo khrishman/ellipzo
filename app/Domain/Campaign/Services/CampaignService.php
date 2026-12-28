@@ -9,6 +9,7 @@ use App\Domain\Campaign\Enums\CampaignErrorCode;
 use App\Domain\Campaign\Enums\CampaignStatus;
 use App\Domain\Campaign\Exceptions\CampaignException;
 use App\Domain\Campaign\Models\Campaign;
+use App\Domain\Notification\Services\Notifier;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
 use App\Models\AuditEvent;
@@ -46,6 +47,7 @@ final class CampaignService
         private readonly CampaignEligibility $eligibility,
         private readonly CampaignLedger $ledger,
         private readonly PlatformFeePolicy $fees,
+        private readonly Notifier $notifier,
     ) {}
 
     // ---------------------------------------------------------------
@@ -112,6 +114,8 @@ final class CampaignService
             $locked->submitted_at = Carbon::now();
             $locked->save();
 
+            $this->notifier->campaignSubmittedForReview($locked);
+
             return $locked;
         });
     }
@@ -158,7 +162,8 @@ final class CampaignService
                 throw CampaignException::because(CampaignErrorCode::InvalidState);
             }
 
-            $this->finishLocked($locked, $advertiser);
+            // They pressed Finish themselves, so they don't need telling.
+            $this->finishLocked($locked, $advertiser, notifyAdvertiser: false);
 
             return $locked;
         });
@@ -208,6 +213,8 @@ final class CampaignService
                 entityKey: $locked->id,
             );
 
+            $this->notifier->campaignApproved($locked);
+
             return $locked;
         });
     }
@@ -246,6 +253,8 @@ final class CampaignService
                 reason: $note,
                 entityKey: $locked->id.':'.strtolower((string) Str::ulid()),
             );
+
+            $this->notifier->campaignReturned($locked);
 
             return $locked;
         });
@@ -297,7 +306,7 @@ final class CampaignService
      * every slot nobody has claimed. Rewards for submissions still
      * pending stay reserved until they're reviewed.
      */
-    public function finishLocked(Campaign $locked, ?User $actor): void
+    public function finishLocked(Campaign $locked, ?User $actor, bool $notifyAdvertiser = true): void
     {
         $unclaimedSlots = max(0, $locked->slots - $locked->slots_claimed);
 
@@ -306,6 +315,10 @@ final class CampaignService
         $locked->status = CampaignStatus::Finished;
         $locked->finished_at = Carbon::now();
         $locked->save();
+
+        if ($notifyAdvertiser) {
+            $this->notifier->campaignFinished($locked);
+        }
     }
 
     // ---------------------------------------------------------------

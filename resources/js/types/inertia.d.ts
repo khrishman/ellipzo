@@ -17,6 +17,8 @@ declare module '@inertiajs/core' {
                 /** 'active' | 'limited' | 'suspended' | 'closed', or undefined when logged out. */
                 accountStatus?: string;
             };
+            /** Unread notices for the bell. Absent on pages rendered without the shared props (tests). */
+            notifications?: { unread: number };
         };
     }
 }
