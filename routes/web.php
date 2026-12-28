@@ -7,11 +7,13 @@ use App\Http\Controllers\Advertise\SubmissionReviewController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
 use App\Http\Controllers\Earn\TaskController;
+use App\Http\Controllers\HelpController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Notification\NotificationController;
 use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\NotificationPreferenceController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Support\SupportTicketController;
 use App\Http\Controllers\Wallet\TransactionHistoryController;
 use App\Http\Controllers\Wallet\WithdrawalController;
 use Illuminate\Support\Facades\Route;
@@ -36,9 +38,7 @@ Route::get('/advertise', function () {
     return Inertia::render('public/advertise');
 })->name('advertise');
 
-Route::get('/help', function () {
-    return Inertia::render('public/help');
-})->name('help');
+Route::get('/help', [HelpController::class, 'show'])->name('help');
 
 Route::get('/legal/{document}', [LegalController::class, 'show'])->name('legal.show');
 
@@ -99,6 +99,16 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         ->name('withdrawals.cancel');
 
     Route::get('/referrals', [ReferralController::class, 'index'])->name('referrals.index');
+
+    // Support: the user's own requests. Ticket routes answer 404 for
+    // anyone but the owner.
+    Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');
+    Route::get('/support/new', [SupportTicketController::class, 'create'])->name('support.create');
+    Route::post('/support', [SupportTicketController::class, 'store'])->middleware('throttle:5,1')->name('support.store');
+    Route::get('/support/{ticket}', [SupportTicketController::class, 'show'])->name('support.show');
+    Route::post('/support/{ticket}/reply', [SupportTicketController::class, 'reply'])->middleware('throttle:20,1')->name('support.reply');
+    Route::post('/support/{ticket}/close', [SupportTicketController::class, 'close'])->middleware('throttle:20,1')->name('support.close');
+    Route::get('/support/{ticket}/messages/{message}/attachment', [SupportTicketController::class, 'attachment'])->name('support.attachment');
 
     // Notifications: the user's own notices, and which ones also come by email.
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
