@@ -109,3 +109,17 @@ test('the seeder clears the Spatie permission cache', function () {
     $cached = $cache->get($registrar->cacheKey);
     expect($cached)->not->toBe(['stale' => true]);
 });
+
+test('support agents and administrators can work the support queue; other roles cannot', function () {
+    (new RolePermissionSeeder)->run();
+
+    foreach (['administrator', 'support-agent'] as $role) {
+        expect(Role::findByName($role)->hasPermissionTo('support.view'))->toBeTrue();
+        expect(Role::findByName($role)->hasPermissionTo('support.respond'))->toBeTrue();
+    }
+
+    foreach (['moderator', 'finance-operator'] as $role) {
+        expect(Role::findByName($role)->hasPermissionTo('support.view'))->toBeFalse();
+        expect(Role::findByName($role)->hasPermissionTo('support.respond'))->toBeFalse();
+    }
+});

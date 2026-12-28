@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\DepositQueueController;
 use App\Http\Controllers\Admin\PayoutQueueController;
 use App\Http\Controllers\Admin\StaffAccessController;
 use App\Http\Controllers\Admin\SubmissionModerationController;
+use App\Http\Controllers\Admin\SupportQueueController;
 use Illuminate\Support\Facades\Route;
 
 // Every route below requires a verified, authenticated, non-restricted
@@ -113,6 +114,37 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::post('/deposits/{deposit}/reject', [DepositQueueController::class, 'reject'])
         ->middleware('permission:deposits.approve')
         ->name('deposits.reject');
+
+    // Support queue: support.view to read tickets and their screenshots,
+    // support.respond to assign, reply, add notes and close;
+    // SupportService re-checks it.
+    Route::get('/support', [SupportQueueController::class, 'index'])
+        ->middleware('permission:support.view')
+        ->name('support.index');
+
+    Route::get('/support/{ticket}', [SupportQueueController::class, 'show'])
+        ->middleware('permission:support.view')
+        ->name('support.show');
+
+    Route::get('/support/{ticket}/messages/{message}/attachment', [SupportQueueController::class, 'attachment'])
+        ->middleware('permission:support.view')
+        ->name('support.attachment');
+
+    Route::post('/support/{ticket}/assign', [SupportQueueController::class, 'assign'])
+        ->middleware('permission:support.respond')
+        ->name('support.assign');
+
+    Route::post('/support/{ticket}/reply', [SupportQueueController::class, 'reply'])
+        ->middleware(['permission:support.respond', 'throttle:60,1'])
+        ->name('support.reply');
+
+    Route::post('/support/{ticket}/note', [SupportQueueController::class, 'note'])
+        ->middleware(['permission:support.respond', 'throttle:60,1'])
+        ->name('support.note');
+
+    Route::post('/support/{ticket}/close', [SupportQueueController::class, 'close'])
+        ->middleware('permission:support.respond')
+        ->name('support.close');
 
     Route::post('/staff-access', [StaffAccessController::class, 'store'])
         ->middleware(['permission:staff.manage', 'throttle:staff-role-changes'])

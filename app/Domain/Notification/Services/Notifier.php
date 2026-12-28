@@ -10,6 +10,7 @@ use App\Domain\Notification\Enums\NotificationType;
 use App\Domain\Notification\Notifications\EllipzoNotification;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
+use App\Domain\Support\Models\SupportTicket;
 use App\Domain\Wallet\Models\DepositRequest;
 use App\Domain\Wallet\Models\WithdrawalRequest;
 use App\Domain\Wallet\Services\DepositMethodRegistry;
@@ -327,6 +328,113 @@ final class Notifier
     }
 
     // ---------------------------------------------------------------
+    // Support
+    // ---------------------------------------------------------------
+
+    public function supportTicketOpened(SupportTicket $ticket): void
+    {
+        $subject = $ticket->subject;
+        $reference = $ticket->reference();
+        $ticketId = $ticket->id;
+
+        $this->staff(
+            'support.respond',
+            $ticket->user_id,
+            fn (): EllipzoNotification => new EllipzoNotification(
+                NotificationType::StaffSupportWaiting,
+                'New support request',
+                "Request {$reference} \"{$subject}\" is waiting for a reply.",
+                "/admin/support/{$ticketId}",
+                meta: ['ticket_id' => $ticketId],
+            ),
+        );
+    }
+
+    /**
+     * Tells the assigned staff member, or every support staff member when
+     * nobody has the ticket yet. Skipped for anyone who still has an
+     * unread notice for the same ticket, so a chatty thread doesn't make
+     * a notice per message.
+     */
+    public function supportUserReplied(SupportTicket $ticket): void
+    {
+        $subject = $ticket->subject;
+        $reference = $ticket->reference();
+        $ticketId = $ticket->id;
+
+        $build = function (User $member) use ($subject, $reference, $ticketId): ?EllipzoNotification {
+            $alreadyWaiting = $member->unreadNotifications()
+                ->where('type', NotificationType::StaffSupportWaiting->value)
+                ->where('data->ticket_id', $ticketId)
+                ->exists();
+
+            if ($alreadyWaiting) {
+                return null;
+            }
+
+            return new EllipzoNotification(
+                NotificationType::StaffSupportWaiting,
+                'Support request needs a reply',
+                "The user replied on request {$reference} \"{$subject}\".",
+                "/admin/support/{$ticketId}",
+                meta: ['ticket_id' => $ticketId],
+            );
+        };
+
+        if ($ticket->assigned_to !== null && $ticket->assigned_to !== $ticket->user_id) {
+            $assigneeId = $ticket->assigned_to;
+
+            $this->send($assigneeId, function (User $assignee) use ($build): ?EllipzoNotification {
+                // Someone who lost the role, or was suspended, since
+                // taking the ticket is not told about it any more.
+                if (! $assignee->can('support.respond')
+                    || ! in_array($assignee->account_status, [AccountStatus::Active, AccountStatus::Limited], true)
+                ) {
+                    return null;
+                }
+
+                return $build($assignee);
+            });
+
+            return;
+        }
+
+        $this->staff('support.respond', $ticket->user_id, $build);
+    }
+
+    public function supportReplied(SupportTicket $ticket): void
+    {
+        $subject = $ticket->subject;
+        $reference = $ticket->reference();
+        $ticketId = $ticket->id;
+
+        $this->send($ticket->user_id, fn (): EllipzoNotification => new EllipzoNotification(
+            NotificationType::SupportReplied,
+            'Support replied to your request',
+            "Our team replied to your request {$reference} \"{$subject}\".",
+            "/support/{$ticketId}",
+            mailHint: 'Open the request on Ellipzo to read the reply and answer it.',
+            meta: ['ticket_id' => $ticketId],
+        ));
+    }
+
+    public function supportClosed(SupportTicket $ticket): void
+    {
+        $subject = $ticket->subject;
+        $reference = $ticket->reference();
+        $ticketId = $ticket->id;
+        $days = max(0, (int) config('support.reopen_days', 7));
+
+        $this->send($ticket->user_id, fn (): EllipzoNotification => new EllipzoNotification(
+            NotificationType::SupportClosed,
+            'Support request closed',
+            "Our team closed your request {$reference} \"{$subject}\". If it isn't solved, you can reply within {$days} days to open it again.",
+            "/support/{$ticketId}",
+            meta: ['ticket_id' => $ticketId],
+        ));
+    }
+
+    // ---------------------------------------------------------------
     // Sending
     // ---------------------------------------------------------------
 
@@ -358,7 +466,7 @@ final class Notifier
      * Tells every active staff member who can work the queue, apart from
      * the person the item belongs to (staff can't process their own).
      *
-     * @param  callable(): EllipzoNotification  $build
+     * @param  callable(User): ?EllipzoNotification  $build  Return null to skip that member.
      */
     private function staff(string $permission, int $exceptUserId, callable $build): void
     {
@@ -377,7 +485,11 @@ final class Notifier
 
                 foreach ($staff as $member) {
                     try {
-                        $member->notify($build());
+                        $notification = $build($member);
+
+                        if ($notification !== null) {
+                            $member->notify($notification);
+                        }
                     } catch (Throwable $exception) {
                         report($exception);
                     }

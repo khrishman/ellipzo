@@ -10,7 +10,7 @@ namespace App\Domain\Notification\Enums;
  *
  * Email defaults: on for the few notices about money or a decision the
  * user is waiting on (a payout paid or refused, a deposit credited or
- * refused, a campaign approved or sent back, a task refused). Off for
+ * refused, a campaign approved or sent back, a task refused, a support reply). Off for
  * the ones that can arrive many times a day (each approved task, each
  * reward becoming available, each new submission, each referral share,
  * staff queue alerts), so a busy worker or advertiser isn't flooded and
@@ -42,10 +42,15 @@ enum NotificationType: string
     // Referrals
     case ReferralCommission = 'referral_commission';
 
+    // Support
+    case SupportReplied = 'support_replied';
+    case SupportClosed = 'support_closed';
+
     // Staff queues
     case StaffCampaignWaiting = 'staff_campaign_waiting';
     case StaffWithdrawalWaiting = 'staff_withdrawal_waiting';
     case StaffDepositWaiting = 'staff_deposit_waiting';
+    case StaffSupportWaiting = 'staff_support_waiting';
 
     public function label(): string
     {
@@ -63,9 +68,12 @@ enum NotificationType: string
             self::DepositApproved => 'Deposit added',
             self::DepositRejected => 'Deposit refused',
             self::ReferralCommission => 'Referral earnings',
+            self::SupportReplied => 'Support replied to your request',
+            self::SupportClosed => 'Support request closed',
             self::StaffCampaignWaiting => 'Campaign waiting for review',
             self::StaffWithdrawalWaiting => 'Withdrawal waiting in the payout queue',
             self::StaffDepositWaiting => 'Deposit waiting in the deposit queue',
+            self::StaffSupportWaiting => 'Support request waiting for a reply',
         };
     }
 
@@ -77,7 +85,9 @@ enum NotificationType: string
             self::CampaignApproved, self::CampaignReturned, self::CampaignFinished,
             self::SubmissionReceived, self::DepositApproved, self::DepositRejected => 'Advertise',
             self::ReferralCommission => 'Referrals',
-            self::StaffCampaignWaiting, self::StaffWithdrawalWaiting, self::StaffDepositWaiting => 'Staff',
+            self::SupportReplied, self::SupportClosed => 'Support',
+            self::StaffCampaignWaiting, self::StaffWithdrawalWaiting, self::StaffDepositWaiting,
+            self::StaffSupportWaiting => 'Staff',
         };
     }
 
@@ -91,7 +101,8 @@ enum NotificationType: string
             self::CampaignApproved,
             self::CampaignReturned,
             self::DepositApproved,
-            self::DepositRejected => true,
+            self::DepositRejected,
+            self::SupportReplied => true,
             default => false,
         };
     }
@@ -103,6 +114,7 @@ enum NotificationType: string
             self::StaffCampaignWaiting => 'campaigns.moderate',
             self::StaffWithdrawalWaiting => 'withdrawals.approve',
             self::StaffDepositWaiting => 'deposits.approve',
+            self::StaffSupportWaiting => 'support.respond',
             default => null,
         };
     }
