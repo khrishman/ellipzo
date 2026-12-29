@@ -75,9 +75,12 @@ class EligibilityAssessor
     }
 
     /**
+     * The required, published documents the user has not accepted at
+     * their current version. Also used by the legal acceptance page.
+     *
      * @return array<int, string>
      */
-    private function missingRequiredConsentDocuments(User $user): array
+    public function missingRequiredConsentDocuments(User $user): array
     {
         $required = config('legal.required_documents');
         $missingSlugs = [];

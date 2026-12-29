@@ -37,7 +37,7 @@ function requirementMessage(requirement: MissingRequirement): { text: string; ac
         case 'profile_country_missing':
             return { text: 'Add your country.', action: { label: 'Update profile', href: '/settings/profile' } };
         case 'legal_consent_required':
-            return { text: 'Review our updated legal documents.' };
+            return { text: 'Review our updated legal documents.', action: { label: 'Review and accept', href: '/legal-acceptance' } };
         case 'country_below_minimum_age':
             return { text: 'You do not currently meet the minimum age requirement for your country.' };
         case 'country_not_enabled':
