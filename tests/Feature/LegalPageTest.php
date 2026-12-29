@@ -34,7 +34,18 @@ test('a legal document slug is never treated as a filesystem path', function () 
     $response->assertStatus(404);
 });
 
+test('both legal documents ship published at the current version', function () {
+    $shipped = require config_path('legal.php');
+
+    foreach (['terms', 'privacy'] as $slug) {
+        expect($shipped['documents'][$slug]['published'])->toBeTrue()
+            ->and($shipped['documents'][$slug]['version'])->toBe('2026-12-29');
+    }
+});
+
 test('a published document sends its text, rendered from markdown', function () {
+    Config::set('legal.documents.terms.published', true);
+
     $response = $this->get('/legal/terms');
 
     $response->assertInertia(
@@ -46,6 +57,8 @@ test('a published document sends its text, rendered from markdown', function () 
 });
 
 test('the privacy policy table is rendered as a table', function () {
+    Config::set('legal.documents.privacy.published', true);
+
     $response = $this->get('/legal/privacy');
 
     $response->assertInertia(
