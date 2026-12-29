@@ -14,18 +14,22 @@ return [
     | "published" => false has draft/placeholder content only and must
     | not be recorded as accepted by anyone.
     |
+    | A published document's text lives in resources/legal/{slug}.md and
+    | is shown on /legal/{slug}. Change the version whenever that text
+    | changes, so users are asked to accept the new one.
+    |
     */
 
     'documents' => [
         'terms' => [
             'title' => 'Terms of Service',
-            'version' => '2026-07-24',
-            'published' => false,
+            'version' => '2026-12-29',
+            'published' => true,
         ],
         'privacy' => [
             'title' => 'Privacy Policy',
-            'version' => '2026-07-24',
-            'published' => false,
+            'version' => '2026-12-29',
+            'published' => true,
         ],
     ],
 

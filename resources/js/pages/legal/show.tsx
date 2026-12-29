@@ -9,6 +9,8 @@ interface LegalShowProps {
         title: string;
         version: string;
         published: boolean;
+        // Server-rendered HTML from our own markdown file (raw HTML stripped).
+        body?: string | null;
     };
 }
 
@@ -21,7 +23,11 @@ export default function LegalShow({ document }: LegalShowProps) {
                 <p className="text-body-sm mt-2 text-neutral-500">Version {document.version}</p>
 
                 {document.published ? (
-                    <p className="text-body-lg mt-6 text-neutral-600">This document is being finalized for display.</p>
+                    document.body ? (
+                        <div className="legal-content mt-8" dangerouslySetInnerHTML={{ __html: document.body }} />
+                    ) : (
+                        <p className="text-body-lg mt-6 text-neutral-600">This document is being finalized for display.</p>
+                    )
                 ) : (
                     <p className="text-body-sm mt-6 rounded-md border border-status-neutral-border bg-status-neutral-bg p-4 text-status-neutral-text">
                         This is a draft placeholder. Ellipzo&apos;s final, reviewed {document.title.toLowerCase()} has not been published yet.

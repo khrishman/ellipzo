@@ -8,6 +8,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
 use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\HelpController;
+use App\Http\Controllers\LegalAcceptanceController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Notification\NotificationController;
 use App\Http\Controllers\Payment\NowPaymentsIpnController;
@@ -73,6 +74,13 @@ Route::post('/payments/nowpayments/ipn', NowPaymentsIpnController::class)
 // order alone.
 Route::middleware(['auth', 'account.protected', 'verified'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'show'])->name('dashboard');
+
+    // Accept updated terms / privacy policy (kept off /legal/{document},
+    // which would otherwise match "accept" as a document slug).
+    Route::get('/legal-acceptance', [LegalAcceptanceController::class, 'show'])->name('legal.acceptance.show');
+    Route::post('/legal-acceptance', [LegalAcceptanceController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('legal.acceptance.store');
 
     Route::get('/transactions', [TransactionHistoryController::class, 'show'])->name('transactions.index');
 

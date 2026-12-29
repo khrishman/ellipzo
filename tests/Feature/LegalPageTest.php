@@ -1,5 +1,7 @@
 <?php
 
+use Illuminate\Support\Facades\Config;
+
 test('a known legal document slug renders', function () {
     $response = $this->get('/legal/terms');
 
@@ -30,4 +32,54 @@ test('a legal document slug is never treated as a filesystem path', function () 
     $response = $this->get('/legal/'.rawurlencode('../../../../etc/passwd'));
 
     $response->assertStatus(404);
+});
+
+test('both legal documents ship published at the current version', function () {
+    $shipped = require config_path('legal.php');
+
+    foreach (['terms', 'privacy'] as $slug) {
+        expect($shipped['documents'][$slug]['published'])->toBeTrue()
+            ->and($shipped['documents'][$slug]['version'])->toBe('2026-12-29');
+    }
+});
+
+test('a published document sends its text, rendered from markdown', function () {
+    Config::set('legal.documents.terms.published', true);
+
+    $response = $this->get('/legal/terms');
+
+    $response->assertInertia(
+        fn ($page) => $page->where('document.published', true)
+            ->where('document.body', fn ($body) => is_string($body)
+                && str_contains($body, '<h2>1. Who we are</h2>')
+                && str_contains($body, 'support@ellipzo.com'))
+    );
+});
+
+test('the privacy policy table is rendered as a table', function () {
+    Config::set('legal.documents.privacy.published', true);
+
+    $response = $this->get('/legal/privacy');
+
+    $response->assertInertia(
+        fn ($page) => $page->where('document.body', fn ($body) => is_string($body) && str_contains($body, '<table>'))
+    );
+});
+
+test('an unpublished document sends no text', function () {
+    Config::set('legal.documents.terms.published', false);
+
+    $response = $this->get('/legal/terms');
+
+    $response->assertInertia(
+        fn ($page) => $page->where('document.published', false)->where('document.body', null)
+    );
+});
+
+test('the published legal texts have no placeholders left', function () {
+    foreach (['terms', 'privacy'] as $slug) {
+        $text = file_get_contents(resource_path("legal/{$slug}.md"));
+
+        expect($text)->not->toContain('\\[')->not->toContain('[support email]');
+    }
 });

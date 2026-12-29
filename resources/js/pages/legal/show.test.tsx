@@ -27,4 +27,21 @@ describe('LegalShow page', () => {
 
         expect(screen.queryByText(/draft placeholder/i)).not.toBeInTheDocument();
     });
+
+    it('shows the document text for a published document', () => {
+        render(
+            <LegalShow
+                document={{
+                    slug: 'terms',
+                    title: 'Terms of Service',
+                    version: '2026-12-29',
+                    published: true,
+                    body: '<h2>1. Who we are</h2><p>Ellipzo is run by Ellipzo Labs.</p>',
+                }}
+            />,
+        );
+
+        expect(screen.getByRole('heading', { name: '1. Who we are' })).toBeInTheDocument();
+        expect(screen.getByText('Ellipzo is run by Ellipzo Labs.')).toBeInTheDocument();
+    });
 });

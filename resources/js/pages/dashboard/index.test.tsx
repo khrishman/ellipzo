@@ -56,6 +56,7 @@ describe('Dashboard eligibility section', () => {
         );
 
         expect(screen.getByText('Review our updated legal documents.')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Review and accept' })).toHaveAttribute('href', '/legal-acceptance');
         expect(screen.getByRole('link', { name: 'Review terms' })).toHaveAttribute('href', '/legal/terms');
         expect(screen.getByRole('link', { name: 'Review privacy' })).toHaveAttribute('href', '/legal/privacy');
     });
