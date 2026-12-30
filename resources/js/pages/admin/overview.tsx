@@ -164,7 +164,9 @@ export default function AdminOverview({ users, queues, activity, money, recentAu
                             <tbody>
                                 {[...activity].reverse().map((day) => (
                                     <tr key={day.date} className="border-b border-neutral-100 last:border-0">
-                                        <td className="px-4 py-2 whitespace-nowrap text-neutral-600">{dayFormatter.format(new Date(`${day.date}T00:00:00Z`))}</td>
+                                        <td className="px-4 py-2 whitespace-nowrap text-neutral-600">
+                                            {dayFormatter.format(new Date(`${day.date}T00:00:00Z`))}
+                                        </td>
                                         {[day.signups, day.tasksApproved, day.campaignsCreated].map((count, index) => (
                                             <td key={index} className="px-4 py-2">
                                                 <div className="flex items-center gap-2">

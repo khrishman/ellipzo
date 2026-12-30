@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { type FormEvent, type ReactElement, type ReactNode, useState } from 'react';
 
-import { inputClass, PaginationLinks, StatCard } from '@/components/domain/admin-widgets';
+import { PaginationLinks, StatCard } from '@/components/domain/admin-widgets';
+import { inputClass } from '@/lib/admin';
 import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import AdminLayout from '@/layouts/admin-layout';
@@ -132,7 +133,9 @@ export default function AdminReferrals({ totals, topReferrers, referrals, pagina
                                     aria-current={value === filters.status ? 'page' : undefined}
                                     className={cn(
                                         'focus-ring text-body-sm rounded-full border px-3 py-1',
-                                        value === filters.status ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-neutral-300 text-neutral-700',
+                                        value === filters.status
+                                            ? 'border-brand-600 bg-brand-50 text-brand-700'
+                                            : 'border-neutral-300 text-neutral-700',
                                     )}
                                 >
                                     {filterLabels[value] ?? value}
@@ -182,7 +185,9 @@ export default function AdminReferrals({ totals, topReferrers, referrals, pagina
                                         </td>
                                         <td className="px-4 py-2 text-neutral-600">
                                             {r.commissionPercent}%
-                                            {r.commissionEndsAt && <span className="text-caption block text-neutral-500">until {formatDate(r.commissionEndsAt)}</span>}
+                                            {r.commissionEndsAt && (
+                                                <span className="text-caption block text-neutral-500">until {formatDate(r.commissionEndsAt)}</span>
+                                            )}
                                         </td>
                                         <td className="px-4 py-2 text-neutral-900 tabular-nums">{formatMoney(r.earned)}</td>
                                         <td className="px-4 py-2">

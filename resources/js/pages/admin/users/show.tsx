@@ -1,7 +1,8 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { type FormEvent, type ReactElement, type ReactNode, useState } from 'react';
 
-import { AuditTable, inputClass, roleLabel } from '@/components/domain/admin-widgets';
+import { AuditTable } from '@/components/domain/admin-widgets';
+import { inputClass, roleLabel } from '@/lib/admin';
 import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -112,7 +113,10 @@ function newKey(): string {
 function StatusForm({ user, options }: { user: UserDetail; options: Option[] }) {
     const [confirming, setConfirming] = useState(false);
     const [done, setDone] = useState(false);
-    const { data, setData, post, processing, errors, reset } = useForm({ status: options[0]?.value ?? '', reason: '' });
+    const form = useForm({ status: options[0]?.value ?? '', reason: '' });
+    const { data, setData, post, processing, reset } = form;
+    // Server-side errors can arrive under keys outside the form fields (e.g. 'email' for a self-change).
+    const errors = form.errors as Partial<Record<string, string>>;
     const chosen = options.find((option) => option.value === data.status);
 
     function submit(event: FormEvent) {
@@ -181,7 +185,8 @@ function StatusForm({ user, options }: { user: UserDetail; options: Option[] }) 
                     <DialogHeader>
                         <DialogTitle>Change status to {chosen?.label}?</DialogTitle>
                         <DialogDescription>
-                            {user.name}'s account goes from {user.statusLabel} to {chosen?.label}. This takes effect now and is recorded in the audit log.
+                            {user.name}'s account goes from {user.statusLabel} to {chosen?.label}. This takes effect now and is recorded in the audit
+                            log.
                         </DialogDescription>
                     </DialogHeader>
                     <p className="text-body-sm text-neutral-600">Reason: {data.reason}</p>
@@ -202,7 +207,7 @@ function StatusForm({ user, options }: { user: UserDetail; options: Option[] }) 
 function AdjustForm({ user, accounts }: { user: UserDetail; accounts: Option[] }) {
     const [confirming, setConfirming] = useState(false);
     const [done, setDone] = useState(false);
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const form = useForm({
         account: accounts[0]?.value ?? '',
         direction: 'increase',
         amount: '',
@@ -210,6 +215,9 @@ function AdjustForm({ user, accounts }: { user: UserDetail; accounts: Option[] }
         description: '',
         idempotency_key: newKey(),
     });
+    const { data, setData, post, processing, reset } = form;
+    // 'adjustment' carries form-wide errors from the server.
+    const errors = form.errors as Partial<Record<string, string>>;
     const accountLabel = accounts.find((option) => option.value === data.account)?.label ?? '';
     const ready = data.amount.trim() !== '' && data.reason.trim().length >= 10;
 
@@ -261,7 +269,12 @@ function AdjustForm({ user, accounts }: { user: UserDetail; accounts: Option[] }
                     <label htmlFor="adjust-direction" className="text-label block text-neutral-700">
                         Direction
                     </label>
-                    <select id="adjust-direction" value={data.direction} onChange={(e) => setData('direction', e.target.value)} className={inputClass}>
+                    <select
+                        id="adjust-direction"
+                        value={data.direction}
+                        onChange={(e) => setData('direction', e.target.value)}
+                        className={inputClass}
+                    >
                         <option value="increase">Add money</option>
                         <option value="decrease">Remove money</option>
                     </select>
@@ -309,11 +322,10 @@ function AdjustForm({ user, accounts }: { user: UserDetail; accounts: Option[] }
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>
-                            {data.direction === 'increase' ? 'Add' : 'Remove'} ${data.amount} {data.direction === 'increase' ? 'to' : 'from'} {accountLabel}?
+                            {data.direction === 'increase' ? 'Add' : 'Remove'} ${data.amount} {data.direction === 'increase' ? 'to' : 'from'}{' '}
+                            {accountLabel}?
                         </DialogTitle>
-                        <DialogDescription>
-                            This changes {user.name}'s balance now and is recorded in the ledger and the audit log.
-                        </DialogDescription>
+                        <DialogDescription>This changes {user.name}'s balance now and is recorded in the ledger and the audit log.</DialogDescription>
                     </DialogHeader>
                     <p className="text-body-sm text-neutral-600">Reason: {data.reason}</p>
                     <DialogFooter>
@@ -353,8 +365,21 @@ const cell = 'px-4 py-2 text-neutral-600';
 const row = 'border-b border-neutral-100 align-top last:border-0';
 
 export default function AdminUserShow(props: AdminUserShowProps) {
-    const { user, balances, transactions, withdrawals, deposits, campaigns, submissions, referral, tickets, audit, statusOptions, adjustableAccounts, can } =
-        props;
+    const {
+        user,
+        balances,
+        transactions,
+        withdrawals,
+        deposits,
+        campaigns,
+        submissions,
+        referral,
+        tickets,
+        audit,
+        statusOptions,
+        adjustableAccounts,
+        can,
+    } = props;
 
     return (
         <>
@@ -368,7 +393,9 @@ export default function AdminUserShow(props: AdminUserShowProps) {
                         <h1 className="text-h1 text-neutral-900">{user.name}</h1>
                         <StatusPill status={statusTone[user.status] ?? user.status} label={user.statusLabel} />
                         {user.role && (
-                            <span className="text-caption rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-700">{roleLabel(user.role)}</span>
+                            <span className="text-caption rounded-full bg-brand-50 px-2 py-0.5 font-medium text-brand-700">
+                                {roleLabel(user.role)}
+                            </span>
                         )}
                     </div>
                     <dl className="text-body-sm grid grid-cols-1 gap-x-6 gap-y-2 text-neutral-600 sm:grid-cols-2 lg:grid-cols-3">
@@ -421,7 +448,9 @@ export default function AdminUserShow(props: AdminUserShowProps) {
                     </dl>
                 </Section>
 
-                {user.isSelf && <p className="text-body-sm text-neutral-500">This is your own account, so status changes and adjustments are turned off.</p>}
+                {user.isSelf && (
+                    <p className="text-body-sm text-neutral-500">This is your own account, so status changes and adjustments are turned off.</p>
+                )}
 
                 {(can.changeStatus || can.adjustBalance) && (
                     <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">

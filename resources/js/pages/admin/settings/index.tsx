@@ -1,7 +1,7 @@
 import { Head, useForm } from '@inertiajs/react';
 import { type FormEvent, type ReactElement, type ReactNode, useMemo, useState } from 'react';
 
-import { inputClass } from '@/components/domain/admin-widgets';
+import { inputClass } from '@/lib/admin';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import AdminLayout from '@/layouts/admin-layout';
@@ -80,13 +80,19 @@ function CountryEditor({ country, onClose }: { country: CountrySetting; onClose:
                         <DialogTitle>
                             {country.name} ({country.code})
                         </DialogTitle>
-                        <DialogDescription>Changes apply straight away to everyone in this country and are recorded in the audit log.</DialogDescription>
+                        <DialogDescription>
+                            Changes apply straight away to everyone in this country and are recorded in the audit log.
+                        </DialogDescription>
                     </DialogHeader>
                     <fieldset className="space-y-2">
                         <legend className="text-label text-neutral-700">Allowed</legend>
                         {FLAGS.map((flag) => (
                             <label key={flag.field} className="text-body-sm flex items-center gap-2 text-neutral-700">
-                                <input type="checkbox" checked={data[flag.field]} onChange={(e) => setData(flag.field as FlagField, e.target.checked)} />
+                                <input
+                                    type="checkbox"
+                                    checked={data[flag.field]}
+                                    onChange={(e) => setData(flag.field as FlagField, e.target.checked)}
+                                />
                                 {flag.label}
                             </label>
                         ))}
@@ -110,13 +116,26 @@ function CountryEditor({ country, onClose }: { country: CountrySetting; onClose:
                         <label htmlFor="country-notes" className="text-label block text-neutral-700">
                             Notes (staff only)
                         </label>
-                        <textarea id="country-notes" rows={2} value={data.notes} onChange={(e) => setData('notes', e.target.value)} className={inputClass} />
+                        <textarea
+                            id="country-notes"
+                            rows={2}
+                            value={data.notes}
+                            onChange={(e) => setData('notes', e.target.value)}
+                            className={inputClass}
+                        />
                     </div>
                     <div>
                         <label htmlFor="country-reason" className="text-label block text-neutral-700">
                             Reason for this change
                         </label>
-                        <input id="country-reason" required minLength={10} value={data.reason} onChange={(e) => setData('reason', e.target.value)} className={inputClass} />
+                        <input
+                            id="country-reason"
+                            required
+                            minLength={10}
+                            value={data.reason}
+                            onChange={(e) => setData('reason', e.target.value)}
+                            className={inputClass}
+                        />
                         {errors.reason && <p className="text-body-sm mt-1.5 text-danger-text">{errors.reason}</p>}
                     </div>
                     <DialogFooter>
@@ -177,8 +196,8 @@ export default function AdminSettings({ countries, config, payoutMethods, deposi
                 <div>
                     <h1 className="text-h1 text-neutral-900">Settings</h1>
                     <p className="text-body mt-1 text-neutral-600">
-                        Country settings can be changed here. The rest come from the server's .env file and need a deploy to change; the setting
-                        name is shown under each value.
+                        Country settings can be changed here. The rest come from the server's .env file and need a deploy to change; the setting name
+                        is shown under each value.
                     </p>
                 </div>
 
@@ -246,8 +265,14 @@ export default function AdminSettings({ countries, config, payoutMethods, deposi
                                         ))}
                                         <td className="px-3 py-2 text-neutral-600">{country.minimumAge}</td>
                                         <td className="px-3 py-2 text-right">
-                                            <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(country)}>
-                                                Edit<span className="sr-only"> {country.name}</span>
+                                            <Button
+                                                type="button"
+                                                size="sm"
+                                                variant="secondary"
+                                                aria-label={`Edit ${country.name}`}
+                                                onClick={() => setEditing(country)}
+                                            >
+                                                Edit
                                             </Button>
                                         </td>
                                     </tr>
@@ -296,7 +321,9 @@ export default function AdminSettings({ countries, config, payoutMethods, deposi
                         </div>
                         <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
                             <table className="w-full text-left text-sm">
-                                <caption className="text-h4 border-b border-neutral-200 px-4 py-3 text-left text-neutral-900">Deposit methods</caption>
+                                <caption className="text-h4 border-b border-neutral-200 px-4 py-3 text-left text-neutral-900">
+                                    Deposit methods
+                                </caption>
                                 <thead className="border-b border-neutral-200 bg-neutral-50">
                                     <tr>
                                         <th className="px-4 py-2 font-medium text-neutral-500">Method</th>
@@ -323,8 +350,8 @@ export default function AdminSettings({ countries, config, payoutMethods, deposi
                         </div>
                     </div>
                     <p className="text-caption text-neutral-500">
-                        A deposit method shows as manual ready once its receiving account is set, and online ready once the gateway keys and exchange rate
-                        are set.
+                        A deposit method shows as manual ready once its receiving account is set, and online ready once the gateway keys and exchange
+                        rate are set.
                     </p>
                 </section>
             </div>

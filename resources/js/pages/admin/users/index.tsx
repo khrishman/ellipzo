@@ -1,7 +1,8 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { type FormEvent, type ReactElement, type ReactNode, useState } from 'react';
 
-import { inputClass, PaginationLinks, roleLabel } from '@/components/domain/admin-widgets';
+import { PaginationLinks } from '@/components/domain/admin-widgets';
+import { inputClass, roleLabel } from '@/lib/admin';
 import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import AdminLayout from '@/layouts/admin-layout';
@@ -63,7 +64,10 @@ export default function AdminUsers({ users, pagination, filters, statusOptions }
                     <p className="text-body mt-1 text-neutral-600">Find an account to see its balances, activity and history.</p>
                 </div>
 
-                <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-5">
+                <form
+                    onSubmit={handleSubmit}
+                    className="grid grid-cols-1 gap-4 rounded-lg border border-neutral-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-5"
+                >
                     <div className="lg:col-span-2">
                         <label htmlFor="user-search" className="text-label block text-neutral-700">
                             Search
@@ -81,7 +85,12 @@ export default function AdminUsers({ users, pagination, filters, statusOptions }
                         <label htmlFor="user-status" className="text-label block text-neutral-700">
                             Status
                         </label>
-                        <select id="user-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={inputClass}>
+                        <select
+                            id="user-status"
+                            value={form.status}
+                            onChange={(e) => setForm({ ...form, status: e.target.value })}
+                            className={inputClass}
+                        >
                             <option value="">Any status</option>
                             {statusOptions.map((option) => (
                                 <option key={option.value} value={option.value}>

@@ -2,6 +2,7 @@
 
 use App\Domain\Wallet\Enums\LedgerTransactionType;
 use App\Domain\Wallet\Models\LedgerTransaction;
+use App\Domain\Wallet\Models\WalletAccount;
 use App\Domain\Wallet\Services\WalletAccountProvisioner;
 use App\Enums\AccountStatus;
 use App\Models\AuditEvent;
@@ -87,7 +88,7 @@ test('the user page shows balances from the ledger without creating wallet accou
             ->missing('user.password'));
 
     $this->actingAs($admin)->get('/admin/users/'.$fresh->id)->assertOk();
-    expect(\App\Domain\Wallet\Models\WalletAccount::query()->where('user_id', $fresh->id)->count())->toBe(0);
+    expect(WalletAccount::query()->where('user_id', $fresh->id)->count())->toBe(0);
 });
 
 test('an administrator can suspend a user, which is audited and signs them out', function () {

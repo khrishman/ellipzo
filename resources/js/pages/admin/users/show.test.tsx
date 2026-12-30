@@ -88,12 +88,25 @@ describe('AdminUserShow', () => {
     it('hides the forms without permission and on your own account', () => {
         const { rerender } = render(
             <AdminUserShow
-                {...props({ can: { changeStatus: false, adjustBalance: false, viewLedger: false, moderateCampaigns: false, viewSupport: false, manageStaff: false } })}
+                {...props({
+                    can: {
+                        changeStatus: false,
+                        adjustBalance: false,
+                        viewLedger: false,
+                        moderateCampaigns: false,
+                        viewSupport: false,
+                        manageStaff: false,
+                    },
+                })}
             />,
         );
         expect(screen.queryByRole('heading', { name: 'Adjust balance' })).not.toBeInTheDocument();
 
-        rerender(<AdminUserShow {...props({ user: { ...props().user, isSelf: true }, can: { ...props().can, changeStatus: false, adjustBalance: false } })} />);
+        rerender(
+            <AdminUserShow
+                {...props({ user: { ...props().user, isSelf: true }, can: { ...props().can, changeStatus: false, adjustBalance: false } })}
+            />,
+        );
         expect(screen.getByText(/this is your own account/i)).toBeInTheDocument();
     });
 
@@ -112,7 +125,12 @@ describe('AdminUserShow', () => {
 
         expect(mockPost).toHaveBeenCalledWith(
             '/admin/users/7/adjust-balance',
-            expect.objectContaining({ account: 'earning_available', direction: 'increase', amount: '2.50', idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) }),
+            expect.objectContaining({
+                account: 'earning_available',
+                direction: 'increase',
+                amount: '2.50',
+                idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/),
+            }),
         );
     });
 });

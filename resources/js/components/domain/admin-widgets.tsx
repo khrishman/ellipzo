@@ -3,18 +3,6 @@ import { Link } from '@inertiajs/react';
 import { formatDate } from '@/lib/format';
 import type { AuditRow, Pagination } from '@/types/admin';
 
-export function roleLabel(role: string | null): string {
-    if (!role) {
-        return '';
-    }
-    return role
-        .split('-')
-        .map((word) => word[0].toUpperCase() + word.slice(1))
-        .join(' ');
-}
-
-export const inputClass = 'focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900 disabled:opacity-50';
-
 export function StatCard({ label, value, hint, href }: { label: string; value: string | number; hint?: string; href?: string }) {
     const body = (
         <>
@@ -51,7 +39,11 @@ export function PaginationLinks({ pagination, label }: { pagination: Pagination;
             </p>
             <div className="flex gap-2">
                 {pagination.previousUrl ? (
-                    <Link href={pagination.previousUrl} preserveScroll className="focus-ring text-body-sm rounded-md border border-neutral-300 px-3 py-1">
+                    <Link
+                        href={pagination.previousUrl}
+                        preserveScroll
+                        className="focus-ring text-body-sm rounded-md border border-neutral-300 px-3 py-1"
+                    >
                         Previous
                     </Link>
                 ) : (

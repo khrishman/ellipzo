@@ -64,6 +64,9 @@ describe('AdminSettings', () => {
         await user.type(screen.getByLabelText('Reason for this change'), 'Opening Nepal for ads.');
         await user.click(screen.getByRole('button', { name: 'Save country settings' }));
 
-        expect(mockPut).toHaveBeenCalledWith('/admin/settings/countries/NP', expect.objectContaining({ advertising_enabled: true, registration_enabled: true }));
+        expect(mockPut).toHaveBeenCalledWith(
+            '/admin/settings/countries/NP',
+            expect.objectContaining({ advertising_enabled: true, registration_enabled: true }),
+        );
     });
 });
