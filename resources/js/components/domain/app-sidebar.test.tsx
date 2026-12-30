@@ -23,4 +23,10 @@ describe('AppSidebar', () => {
 
         expect(screen.getByRole('link', { name: /transactions/i })).toHaveAttribute('href', '/transactions');
     });
+
+    it('links the advertising Overview to the real overview page, not the public /advertise page', () => {
+        render(<AppSidebar />);
+
+        expect(screen.getByRole('link', { name: 'Overview' })).toHaveAttribute('href', '/advertise/overview');
+    });
 });

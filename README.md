@@ -1,3 +1,31 @@
+# Ellipzo
+
+## Running Ellipzo locally (Laragon or similar)
+
+You need PHP 8.4.1 or newer (with the intl extension), Composer, Node and MySQL (or SQLite).
+
+1. `composer install` and `npm install`
+2. `cp .env.example .env`, then `php artisan key:generate`. Set the `DB_*` values for your database.
+3. `php artisan migrate --seed`. This adds every country (all closed), the staff roles, a sample user, and opens the countries in `LOCAL_ENABLED_COUNTRIES` (Nepal by default).
+4. `npm run dev`, and open the site from Laragon (or run `php artisan serve`).
+5. Register, then click the link in `storage/logs/laravel.log` to verify your email (mail goes to the log while `MAIL_MAILER=log`). Add your date of birth and country under Profile.
+
+To use the admin area, put your email in `LOCAL_STAFF_ADMIN_EMAIL` and run `php artisan db:seed --class=LocalStaffSeeder` after you register.
+
+To take deposits, set `DEPOSIT_ESEWA_ACCOUNT` or `DEPOSIT_KHALTI_ACCOUNT` (or a crypto address) in `.env`, then run `php artisan config:clear`.
+
+Opening or closing a country by hand, locally or on a server:
+
+```
+php artisan country:enable NP
+php artisan country:enable NP --only=advertising --only=deposits
+php artisan country:enable NP --disable --only=withdrawals
+```
+
+The Advertise page (`/advertise/overview`) lists anything that still stops an account from advertising, and on a local install it names the command or setting that fixes it.
+
+---
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 <p align="center">
