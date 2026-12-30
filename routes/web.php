@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccountRestrictedController;
+use App\Http\Controllers\Advertise\AdvertiseOverviewController;
 use App\Http\Controllers\Advertise\CampaignController;
 use App\Http\Controllers\Advertise\DepositController;
 use App\Http\Controllers\Advertise\SubmissionReviewController;
@@ -38,9 +39,7 @@ Route::get('/earn', function () {
     return Inertia::render('public/earn');
 })->name('earn');
 
-Route::get('/advertise', function () {
-    return Inertia::render('public/advertise');
-})->name('advertise');
+Route::get('/advertise', [AdvertiseOverviewController::class, 'landing'])->name('advertise');
 
 Route::get('/help', [HelpController::class, 'show'])->name('help');
 
@@ -95,6 +94,8 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
     // Advertise: an advertiser's own campaigns and the submissions to review.
     // Campaign and submission routes answer 404 for anyone but the owner.
     Route::prefix('advertise')->name('advertise.')->group(function () {
+        Route::get('/overview', [AdvertiseOverviewController::class, 'show'])->name('overview');
+
         Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
         Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
         Route::post('/campaigns', [CampaignController::class, 'store'])->middleware('throttle:20,1')->name('campaigns.store');

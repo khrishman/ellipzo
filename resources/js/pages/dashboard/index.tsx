@@ -66,7 +66,14 @@ export default function Dashboard({ eligibility }: DashboardProps) {
                 <div className="space-y-2">
                     <h1 className="text-h1 text-neutral-900">Welcome{user ? `, ${user.name}` : ''}</h1>
                     <p className="text-body text-neutral-600">
-                        Your account is set up and verified. Task and campaign features are still being built.
+                        <Link href="/tasks" className="focus-ring font-medium text-brand-700 hover:underline">
+                            Browse tasks
+                        </Link>{' '}
+                        to earn, or go to{' '}
+                        <Link href="/advertise/overview" className="focus-ring font-medium text-brand-700 hover:underline">
+                            Advertise
+                        </Link>{' '}
+                        to run your own campaigns.
                     </p>
                 </div>
 

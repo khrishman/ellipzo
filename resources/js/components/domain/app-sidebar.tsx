@@ -47,7 +47,7 @@ const sidebarGroups: NavGroup[] = [
     {
         label: 'Advertise',
         items: [
-            { label: 'Overview', href: '/advertise', icon: BarChart3 },
+            { label: 'Overview', href: '/advertise/overview', icon: BarChart3 },
             { label: 'Funds', href: '/advertise/funds', icon: Wallet },
             { label: 'My Campaigns', href: '/advertise/campaigns', icon: Megaphone },
             { label: 'Create Campaign', href: '/advertise/campaigns/create', icon: PlusCircle },
