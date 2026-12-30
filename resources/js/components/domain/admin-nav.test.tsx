@@ -18,11 +18,10 @@ describe('AdminNav', () => {
 
         expect(screen.getByRole('link', { name: /overview/i })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: /staff access/i })).toBeInTheDocument();
-        // Users/Finance/Audit have no working route yet, so they never
+        // Finance/Disputes have no working route yet, so they never
         // render as links even when every permission is present.
-        expect(screen.queryByRole('link', { name: /^users$/i })).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: /^finance$/i })).not.toBeInTheDocument();
-        expect(screen.queryByRole('link', { name: /^audit$/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: /^disputes$/i })).not.toBeInTheDocument();
     });
 
     it('filters to only the items matching the supplied permissions, but always keeps items with no requirement', () => {
@@ -74,18 +73,31 @@ describe('AdminNav', () => {
     });
 
     it('renders unimplemented sections as disabled, non-interactive items rather than links', () => {
-        render(<AdminNav permissions={['users.view', 'disputes.resolve', 'audit.view']} />);
-
-        const users = screen.getByText(/^users$/i);
-        expect(users.closest('a')).toBeNull();
-        expect(users.closest('[aria-disabled="true"]')).not.toBeNull();
+        render(<AdminNav permissions={['disputes.resolve', 'audit.view']} />);
 
         const disputes = screen.getByText(/^disputes$/i);
         expect(disputes.closest('a')).toBeNull();
+        expect(disputes.closest('[aria-disabled="true"]')).not.toBeNull();
 
-        // None of the unimplemented items are ever links, regardless of href.
-        expect(screen.queryByRole('link', { name: /users/i })).not.toBeInTheDocument();
+        // Reports is still unbuilt; Audit (same permission) is a real link.
+        expect(screen.getByText(/^reports$/i).closest('a')).toBeNull();
         expect(screen.queryByRole('link', { name: /disputes/i })).not.toBeInTheDocument();
+    });
+
+    it('renders Users, Referrals, Settings and Audit as real links with their permissions', () => {
+        render(<AdminNav permissions={['users.view', 'settings.manage', 'audit.view']} />);
+
+        expect(screen.getByRole('link', { name: /^users$/i })).toHaveAttribute('href', '/admin/users');
+        expect(screen.getByRole('link', { name: /^referrals$/i })).toHaveAttribute('href', '/admin/referrals');
+        expect(screen.getByRole('link', { name: /^settings$/i })).toHaveAttribute('href', '/admin/settings');
+        expect(screen.getByRole('link', { name: /^audit$/i })).toHaveAttribute('href', '/admin/audit');
+    });
+
+    it('hides Users and Referrals without users.view', () => {
+        render(<AdminNav permissions={['campaigns.moderate']} />);
+
+        expect(screen.queryByText(/^users$/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/^referrals$/i)).not.toBeInTheDocument();
     });
 
     it('renders Campaigns and Submissions as real links for moderators', () => {

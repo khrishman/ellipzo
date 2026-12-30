@@ -31,6 +31,21 @@ class AccountStatusTransitioner
         'closed' => ['active'],
     ];
 
+    /**
+     * The statuses an account in $from may move to - the same table
+     * transition() enforces, exposed so the admin user page offers only
+     * moves that would actually be accepted.
+     *
+     * @return list<AccountStatus>
+     */
+    public static function allowedTargets(AccountStatus $from): array
+    {
+        return array_map(
+            fn (string $value): AccountStatus => AccountStatus::from($value),
+            self::ALLOWED_TRANSITIONS[$from->value] ?? [],
+        );
+    }
+
     public function transition(User $actor, User $target, AccountStatus $to, string $reason): void
     {
         DB::transaction(function () use ($actor, $target, $to, $reason): void {

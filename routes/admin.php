@@ -2,12 +2,16 @@
 
 use App\Http\Controllers\Admin\AdminLedgerController;
 use App\Http\Controllers\Admin\AdminOverviewController;
+use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CampaignModerationController;
 use App\Http\Controllers\Admin\DepositQueueController;
 use App\Http\Controllers\Admin\PayoutQueueController;
+use App\Http\Controllers\Admin\PlatformSettingsController;
+use App\Http\Controllers\Admin\ReferralAdminController;
 use App\Http\Controllers\Admin\StaffAccessController;
 use App\Http\Controllers\Admin\SubmissionModerationController;
 use App\Http\Controllers\Admin\SupportQueueController;
+use App\Http\Controllers\Admin\UserManagementController;
 use Illuminate\Support\Facades\Route;
 
 // Every route below requires a verified, authenticated, non-restricted
@@ -149,6 +153,47 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::post('/support/{ticket}/close', [SupportQueueController::class, 'close'])
         ->middleware('permission:support.respond')
         ->name('support.close');
+
+    // User management: users.view to search and open accounts. Status
+    // changes need users.status.manage (re-checked by
+    // AccountStatusTransitioner); balance adjustments need ledger.adjust
+    // (re-checked by AdministrativeAdjustmentService, which posts through
+    // the double-entry ledger and writes its own audit event).
+    Route::get('/users', [UserManagementController::class, 'index'])
+        ->middleware('permission:users.view')
+        ->name('users.index');
+
+    Route::get('/users/{user}', [UserManagementController::class, 'show'])
+        ->middleware('permission:users.view')
+        ->name('users.show');
+
+    Route::post('/users/{user}/status', [UserManagementController::class, 'updateStatus'])
+        ->middleware(['permission:users.status.manage', 'throttle:30,1'])
+        ->name('users.status');
+
+    Route::post('/users/{user}/adjust-balance', [UserManagementController::class, 'adjustBalance'])
+        ->middleware(['permission:ledger.adjust', 'throttle:30,1'])
+        ->name('users.adjust-balance');
+
+    // Referrals: read-only, users.view.
+    Route::get('/referrals', [ReferralAdminController::class, 'index'])
+        ->middleware('permission:users.view')
+        ->name('referrals.index');
+
+    // Platform settings: settings.manage for the page and for country
+    // setting changes, each written with an audit event.
+    Route::get('/settings', [PlatformSettingsController::class, 'show'])
+        ->middleware('permission:settings.manage')
+        ->name('settings.show');
+
+    Route::put('/settings/countries/{country}', [PlatformSettingsController::class, 'updateCountry'])
+        ->middleware(['permission:settings.manage', 'throttle:60,1'])
+        ->name('settings.countries.update');
+
+    // Audit log: read-only, audit.view.
+    Route::get('/audit', [AuditLogController::class, 'index'])
+        ->middleware('permission:audit.view')
+        ->name('audit.index');
 
     Route::post('/staff-access', [StaffAccessController::class, 'store'])
         ->middleware(['permission:staff.manage', 'throttle:staff-role-changes'])
