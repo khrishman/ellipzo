@@ -3,6 +3,7 @@ import {
     Banknote,
     FileBarChart,
     Gavel,
+    Gift,
     HandCoins,
     LayoutDashboard,
     LifeBuoy,
@@ -27,7 +28,8 @@ const adminNavItems: NavItem[] = [
     { label: 'Ledger', href: '/admin/ledger', icon: Receipt, requiredPermission: 'ledger.view' },
     { label: 'Payouts', href: '/admin/payouts', icon: Banknote, requiredPermission: 'withdrawals.review' },
     { label: 'Deposits', href: '/admin/deposits', icon: HandCoins, requiredPermission: 'deposits.review' },
-    { label: 'Users', href: '/admin/users', icon: Users, requiredPermission: 'users.view', implemented: false },
+    { label: 'Users', href: '/admin/users', icon: Users, requiredPermission: 'users.view' },
+    { label: 'Referrals', href: '/admin/referrals', icon: Gift, requiredPermission: 'users.view' },
     { label: 'Campaigns', href: '/admin/campaigns', icon: Megaphone, requiredPermission: 'campaigns.moderate' },
     { label: 'Submissions', href: '/admin/submissions', icon: SquareCheck, requiredPermission: 'submissions.moderate' },
     { label: 'Disputes', href: '/admin/disputes', icon: Gavel, requiredPermission: 'disputes.resolve', implemented: false },
@@ -36,8 +38,8 @@ const adminNavItems: NavItem[] = [
     { label: 'Support', href: '/admin/support', icon: LifeBuoy, requiredPermission: 'support.view' },
     { label: 'Providers', href: '/admin/providers', icon: Plug, requiredPermission: 'settings.manage', implemented: false },
     { label: 'Reports', href: '/admin/reports', icon: FileBarChart, requiredPermission: 'audit.view', implemented: false },
-    { label: 'Settings', href: '/admin/settings', icon: Settings, requiredPermission: 'settings.manage', implemented: false },
-    { label: 'Audit', href: '/admin/audit', icon: ScrollText, requiredPermission: 'audit.view', implemented: false },
+    { label: 'Settings', href: '/admin/settings', icon: Settings, requiredPermission: 'settings.manage' },
+    { label: 'Audit', href: '/admin/audit', icon: ScrollText, requiredPermission: 'audit.view' },
 ];
 
 interface AdminNavProps {
