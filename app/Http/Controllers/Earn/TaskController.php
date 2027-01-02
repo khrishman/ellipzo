@@ -11,6 +11,7 @@ use App\Domain\Campaign\Services\CampaignEligibility;
 use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\SubmissionService;
 use App\Domain\Campaign\Services\TaskQuery;
+use App\Domain\Campaign\Services\WorkerStats;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Campaign\SubmitTaskRequest;
 use Illuminate\Http\RedirectResponse;
@@ -30,6 +31,7 @@ final class TaskController extends Controller
         private readonly CampaignEligibility $eligibility,
         private readonly SubmissionService $submissions,
         private readonly CampaignPresenter $presenter,
+        private readonly WorkerStats $stats,
     ) {}
 
     public function index(Request $request): Response
@@ -78,6 +80,9 @@ final class TaskController extends Controller
         return Inertia::render('tasks/show', [
             'task' => $this->presenter->task($campaign, withInstructions: true),
             'canSubmit' => $available,
+            // How this advertiser has reviewed proof so far, so workers
+            // can judge the task before they spend time on it.
+            'advertiserRecord' => $this->stats->advertiserReviewRecord($campaign->advertiser_id),
             'submission' => $submission !== null ? $this->presenter->workerSubmission($submission) : null,
         ]);
     }

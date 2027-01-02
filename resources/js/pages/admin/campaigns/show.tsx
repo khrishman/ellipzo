@@ -6,7 +6,7 @@ import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import AdminLayout from '@/layouts/admin-layout';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { CampaignDetail, MoneyAmount } from '@/types/campaigns';
+import type { AdvertiserReviewRecord, CampaignDetail, MoneyAmount } from '@/types/campaigns';
 
 interface AdminCampaignShowProps {
     campaign: CampaignDetail & { advertiser: { name: string; email: string } };
@@ -14,9 +14,17 @@ interface AdminCampaignShowProps {
     balanceCoversBudget: boolean;
     canReview: boolean;
     isOwnCampaign: boolean;
+    advertiserRecord?: AdvertiserReviewRecord;
 }
 
-export default function AdminCampaignShow({ campaign, advertiserBalance, balanceCoversBudget, canReview, isOwnCampaign }: AdminCampaignShowProps) {
+export default function AdminCampaignShow({
+    campaign,
+    advertiserBalance,
+    balanceCoversBudget,
+    canReview,
+    isOwnCampaign,
+    advertiserRecord,
+}: AdminCampaignShowProps) {
     const [returning, setReturning] = useState(false);
     const [reason, setReason] = useState('');
     const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
@@ -103,6 +111,14 @@ export default function AdminCampaignShow({ campaign, advertiserBalance, balance
                     <div>
                         <dt className="text-caption text-neutral-500">Budget</dt>
                         <dd className="text-body font-medium text-neutral-900">{formatMoney(campaign.budget)}</dd>
+                    </div>
+                    <div>
+                        <dt className="text-caption text-neutral-500">Advertiser approves</dt>
+                        <dd className="text-body text-neutral-900">
+                            {advertiserRecord?.approvalRate != null
+                                ? `${advertiserRecord.approvalRate}% of ${advertiserRecord.approved + advertiserRecord.rejected} reviewed`
+                                : 'Nothing reviewed yet'}
+                        </dd>
                     </div>
                     <div>
                         <dt className="text-caption text-neutral-500">Advertiser balance</dt>

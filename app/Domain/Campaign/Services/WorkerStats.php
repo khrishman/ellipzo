@@ -90,6 +90,34 @@ final class WorkerStats
         return new WorkerStatsData($approved, $rejected, $pending, $rateBps, $level, $next);
     }
 
+    /**
+     * How an advertiser reviews proof across all their campaigns:
+     * [approved, rejected, approval rate in whole percent or null].
+     *
+     * @return array{approved: int, rejected: int, approvalRate: int|null}
+     */
+    public function advertiserReviewRecord(int $advertiserId): array
+    {
+        $counts = CampaignSubmission::query()
+            ->join('campaigns', 'campaigns.id', '=', 'campaign_submissions.campaign_id')
+            ->where('campaigns.advertiser_id', $advertiserId)
+            ->whereIn('campaign_submissions.status', [SubmissionStatus::Approved->value, SubmissionStatus::Rejected->value])
+            ->selectRaw('campaign_submissions.status as status, count(*) as total')
+            ->groupBy('campaign_submissions.status')
+            ->toBase()
+            ->pluck('total', 'status');
+
+        $approved = (int) ($counts[SubmissionStatus::Approved->value] ?? 0);
+        $rejected = (int) ($counts[SubmissionStatus::Rejected->value] ?? 0);
+        $reviewed = $approved + $rejected;
+
+        return [
+            'approved' => $approved,
+            'rejected' => $rejected,
+            'approvalRate' => $reviewed > 0 ? intdiv($approved * 100, $reviewed) : null,
+        ];
+    }
+
     public static function maxLevel(): int
     {
         $levels = self::levels();

@@ -231,3 +231,19 @@ test('a draft can be limited to favourites and a level from the form', function 
         'min_worker_level' => 7,
     ])->assertSessionHasErrors('min_worker_level');
 });
+
+test('the task page shows how the advertiser has reviewed proof so far', function () {
+    $advertiser = $this->fundedAdvertiser();
+    $done = $this->activeCampaign($advertiser, '0.50', 5);
+    $open = $this->activeCampaign($advertiser, '0.50', 5);
+
+    foreach ([true, true, true, false] as $approve) {
+        $s = $this->submissionService()->submit($this->eligibleUser(), $done, 'done', null);
+        $approve ? $this->submissionService()->approve($advertiser, $s) : $this->submissionService()->reject($advertiser, $s, 'No');
+    }
+
+    $this->actingAs($this->eligibleUser())->get('/tasks/'.$open->id)->assertInertia(fn ($page) => $page
+        ->where('advertiserRecord.approved', 3)
+        ->where('advertiserRecord.rejected', 1)
+        ->where('advertiserRecord.approvalRate', 75));
+});

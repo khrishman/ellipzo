@@ -112,3 +112,9 @@ export interface ReviewSubmission {
     rejectionReason: string | null;
     canReview: boolean;
 }
+
+export interface AdvertiserReviewRecord {
+    approved: number;
+    rejected: number;
+    approvalRate: number | null;
+}

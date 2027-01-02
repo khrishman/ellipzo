@@ -5,15 +5,17 @@ import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { TaskItem, WorkerSubmission } from '@/types/campaigns';
+import { advertiserRecordText } from '@/lib/workers';
+import type { AdvertiserReviewRecord, TaskItem, WorkerSubmission } from '@/types/campaigns';
 
 interface TaskShowProps {
     task: TaskItem;
     canSubmit: boolean;
     submission: WorkerSubmission | null;
+    advertiserRecord?: AdvertiserReviewRecord;
 }
 
-export default function TaskShow({ task, canSubmit, submission }: TaskShowProps) {
+export default function TaskShow({ task, canSubmit, submission, advertiserRecord }: TaskShowProps) {
     const { data, setData, post, processing, errors } = useForm({ proof_text: '', proof_url: '' });
     const generalError = (errors as Record<string, string | undefined>).task;
 
@@ -37,6 +39,7 @@ export default function TaskShow({ task, canSubmit, submission }: TaskShowProps)
                         Reward {formatMoney(task.reward)}
                         {task.endsAt && <> &middot; ends {formatDate(task.endsAt)}</>}
                     </p>
+                    {advertiserRecord && <p className="text-body-sm text-neutral-500">{advertiserRecordText(advertiserRecord)}</p>}
                 </div>
 
                 <section className="space-y-3 rounded-lg border border-neutral-200 bg-white p-6" aria-labelledby="instructions-heading">

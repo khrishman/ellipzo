@@ -1,4 +1,4 @@
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent, ReactElement, ReactNode } from 'react';
 
@@ -225,6 +225,14 @@ export default function Funds({
                     <BalanceCard label="Available" amount={balances.available} hint="Ready to fund new campaigns." />
                     <BalanceCard label="Reserved" amount={balances.reserved} hint="Set aside for your running campaigns." />
                 </div>
+
+                <p className="text-body-sm text-neutral-600">
+                    Want unused money back?{' '}
+                    <Link href="/support/new?category=deposit" className="focus-ring rounded-sm text-brand-700 underline">
+                        Ask for a refund
+                    </Link>{' '}
+                    from your available balance. Our team handles each refund by hand.
+                </p>
 
                 {returnMessage && !notice && (
                     <p className={`text-body-sm rounded-md border px-4 py-3 ${toneClasses[returnMessage.tone]}`} role="status">

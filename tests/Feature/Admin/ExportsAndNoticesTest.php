@@ -10,7 +10,7 @@ beforeEach(function () {
     (new RolePermissionSeeder)->run();
 });
 
-function staffWithRole(string $role): User
+function exportStaff(string $role): User
 {
     $user = User::factory()->create();
     $user->assignRole($role);
@@ -19,12 +19,12 @@ function staffWithRole(string $role): User
 }
 
 test('the exports page lists only what the staff member may download', function () {
-    $this->actingAs(staffWithRole('finance-operator'))->get('/admin/exports')->assertInertia(fn ($page) => $page
+    $this->actingAs(exportStaff('finance-operator'))->get('/admin/exports')->assertInertia(fn ($page) => $page
         ->component('admin/exports/index')
         ->has('exports', 3)
         ->where('exports.0.type', 'ledger'));
 
-    $this->actingAs(staffWithRole('moderator'))->get('/admin/exports')->assertInertia(fn ($page) => $page
+    $this->actingAs(exportStaff('moderator'))->get('/admin/exports')->assertInertia(fn ($page) => $page
         ->has('exports', 1)
         ->where('exports.0.type', 'campaigns'));
 
@@ -32,12 +32,12 @@ test('the exports page lists only what the staff member may download', function 
 });
 
 test('a download checks its own permission and is audited', function () {
-    $moderator = staffWithRole('moderator');
+    $moderator = exportStaff('moderator');
 
     $this->actingAs($moderator)->get('/admin/exports/users')->assertForbidden();
     $this->actingAs($moderator)->get('/admin/exports/nothing')->assertNotFound();
 
-    $admin = staffWithRole('administrator');
+    $admin = exportStaff('administrator');
     User::factory()->create(['name' => '=HYPERLINK("http://evil")', 'email' => 'x@example.com']);
 
     $response = $this->actingAs($admin)->get('/admin/exports/users?from=2020-01-01');
@@ -56,7 +56,7 @@ test('a download checks its own permission and is audited', function () {
 });
 
 test('the date range limits the rows', function () {
-    $admin = staffWithRole('administrator');
+    $admin = exportStaff('administrator');
     User::factory()->create(['email' => 'old@example.com', 'created_at' => now()->subYear()]);
 
     $csv = $this->actingAs($admin)->get('/admin/exports/users?from='.now()->subDay()->toDateString())->streamedContent();
@@ -66,10 +66,10 @@ test('the date range limits the rows', function () {
 });
 
 test('staff post a site notice, users see it, and ending it hides it', function () {
-    $admin = staffWithRole('administrator');
+    $admin = exportStaff('administrator');
     $user = User::factory()->create();
 
-    $this->actingAs(staffWithRole('moderator'))->post('/admin/notices', ['message' => 'Hi', 'tone' => 'info'])->assertForbidden();
+    $this->actingAs(exportStaff('moderator'))->post('/admin/notices', ['message' => 'Hi', 'tone' => 'info'])->assertForbidden();
 
     $this->actingAs($admin)->post('/admin/notices', ['message' => 'Payouts are slower this week.', 'tone' => 'warning'])
         ->assertSessionHasNoErrors();
@@ -88,7 +88,7 @@ test('staff post a site notice, users see it, and ending it hides it', function 
 });
 
 test('a scheduled notice waits for its start', function () {
-    $admin = staffWithRole('administrator');
+    $admin = exportStaff('administrator');
 
     $this->actingAs($admin)->post('/admin/notices', [
         'message' => 'Maintenance tonight.',
@@ -106,7 +106,7 @@ test('a scheduled notice waits for its start', function () {
 });
 
 test('every export runs and writes its header', function (string $type, string $header) {
-    $csv = $this->actingAs(staffWithRole('administrator'))->get('/admin/exports/'.$type)->streamedContent();
+    $csv = $this->actingAs(exportStaff('administrator'))->get('/admin/exports/'.$type)->streamedContent();
 
     expect(strtok($csv, "\n"))->toBe($header);
 })->with([
@@ -117,7 +117,7 @@ test('every export runs and writes its header', function (string $type, string $
 ]);
 
 test('the ledger export has one row per entry with USD amounts', function () {
-    $admin = staffWithRole('administrator');
+    $admin = exportStaff('administrator');
     $user = User::factory()->create();
     $accounts = (new WalletAccountProvisioner)->provisionUserAccounts($user);
     $this->fundAccount($accounts->advertisingAvailable, 2_500_000);
