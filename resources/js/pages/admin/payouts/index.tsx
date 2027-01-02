@@ -66,7 +66,11 @@ function ConfirmBatchForm({ batchId, count }: { batchId: string; count: number }
     }
 
     return (
-        <form onSubmit={submit} className="space-y-2 rounded-md border border-warning-border bg-warning-bg p-3" aria-label={`Confirm batch ${batchId}`}>
+        <form
+            onSubmit={submit}
+            className="space-y-2 rounded-md border border-warning-border bg-warning-bg p-3"
+            aria-label={`Confirm batch ${batchId}`}
+        >
             <p className="text-body-sm text-neutral-800">
                 Batch {batchId} ({count} {count === 1 ? 'payout' : 'payouts'}) is waiting for its 2FA code. Nothing is sent until you confirm it, and
                 NOWPayments cancels an unconfirmed batch after about an hour.
@@ -354,13 +358,14 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess, 
                     <ul className="space-y-3">
                         {withdrawals.map((item) => {
                             const isOpen = item.status === 'pending' || item.status === 'processing';
+                            const withProvider = Boolean(item.provider) && item.status === 'processing';
                             const claimable =
                                 canProcess &&
                                 !item.isViewersOwn &&
                                 !withProvider &&
                                 (item.status === 'pending' || (item.status === 'processing' && item.claimExpired && !item.claimedByViewer));
-                            const withProvider = Boolean(item.provider) && item.status === 'processing';
-                            const canFinish = canProcess && item.status === 'processing' && item.claimedByViewer && !item.heldForReview && !withProvider;
+                            const canFinish =
+                                canProcess && item.status === 'processing' && item.claimedByViewer && !item.heldForReview && !withProvider;
                             const canClearReview = canProcess && !item.isViewersOwn && isOpen && item.heldForReview;
                             const canReject =
                                 canProcess &&

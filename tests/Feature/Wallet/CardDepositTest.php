@@ -411,7 +411,7 @@ it('ignores dispute enquiries and never records more than was credited', functio
     );
     app(DepositReturnService::class)->sync($deposit);
 
-    expect(DepositReturn::query()->sum('amount_atomic'))->toBe(50_000_000)
+    expect((int) DepositReturn::query()->sum('amount_atomic'))->toBe(50_000_000)
         ->and(DepositReturn::query()->count())->toBe(2)
         ->and(cardBalance($user))->toBe(0);
 });

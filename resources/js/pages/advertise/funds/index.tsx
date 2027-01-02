@@ -527,8 +527,8 @@ export default function Funds({
                                                 {ret.status === 'outstanding' && (
                                                     <>
                                                         {' '}
-                                                        ({ret.owed.formatted} {ret.owed.currency} will be taken from your advertising balance when it has
-                                                        money again)
+                                                        ({ret.owed.formatted} {ret.owed.currency} will be taken from your advertising balance when it
+                                                        has money again)
                                                     </>
                                                 )}
                                             </p>

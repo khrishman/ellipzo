@@ -59,7 +59,12 @@ export default function Offers({ blockedReason, offerwalls, holdDays, conversion
                         {offerwalls.length > 1 && (
                             <div className="flex flex-wrap gap-2" role="group" aria-label="Choose a partner">
                                 {offerwalls.map((item) => (
-                                    <Button key={item.key} size="sm" variant={item.key === selected ? 'primary' : 'secondary'} onClick={() => setSelected(item.key)}>
+                                    <Button
+                                        key={item.key}
+                                        size="sm"
+                                        variant={item.key === selected ? 'primary' : 'secondary'}
+                                        onClick={() => setSelected(item.key)}
+                                    >
                                         {item.label}
                                     </Button>
                                 ))}

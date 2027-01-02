@@ -6,7 +6,6 @@ namespace App\Domain\Wallet\Gateways;
 
 use App\Domain\Wallet\Contracts\PayoutProvider;
 use App\Domain\Wallet\Data\ProviderPayoutItem;
-use App\Domain\Wallet\Data\ProviderPayoutLine;
 use App\Domain\Wallet\Data\ProviderPayoutResult;
 use App\Domain\Wallet\Exceptions\GatewayException;
 use App\Domain\Wallet\Exceptions\ProviderPayoutUncertainException;

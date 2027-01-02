@@ -336,11 +336,13 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                             {item.returns?.map((ret) => (
                                                 <div key={ret.id} className="text-body-sm flex flex-wrap items-center gap-2 text-danger-text">
                                                     <span>
-                                                        {ret.kindLabel} of {ret.amount.formatted} {ret.amount.currency}: {ret.statusLabel.toLowerCase()}
+                                                        {ret.kindLabel} of {ret.amount.formatted} {ret.amount.currency}:{' '}
+                                                        {ret.statusLabel.toLowerCase()}
                                                         {ret.status === 'outstanding' && (
                                                             <>
                                                                 {' '}
-                                                                &middot; {ret.collected.formatted} taken, {ret.owed.formatted} {ret.owed.currency} still owed
+                                                                &middot; {ret.collected.formatted} taken, {ret.owed.formatted} {ret.owed.currency}{' '}
+                                                                still owed
                                                             </>
                                                         )}
                                                     </span>
