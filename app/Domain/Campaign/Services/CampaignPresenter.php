@@ -112,6 +112,7 @@ final class CampaignPresenter
             'workerAudience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
             'workerAudienceLabel' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->label(),
             'minWorkerLevel' => (int) $campaign->min_worker_level,
+            'dailyLimit' => $campaign->daily_limit,
             'topUps' => $campaign->topUps()->orderByDesc('created_at')->limit(50)->get()
                 ->map(fn (CampaignTopUp $t): array => [
                     'id' => $t->id,
@@ -164,6 +165,7 @@ final class CampaignPresenter
             'countries' => $campaign->countries->pluck('code')->values()->all(),
             'worker_audience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
             'min_worker_level' => (string) $campaign->min_worker_level,
+            'daily_limit' => $campaign->daily_limit !== null ? (string) $campaign->daily_limit : '',
         ];
     }
 
@@ -182,6 +184,7 @@ final class CampaignPresenter
             'countries' => $campaign->countries->pluck('code')->values()->all(),
             'worker_audience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
             'min_worker_level' => (string) $campaign->min_worker_level,
+            'daily_limit' => $campaign->daily_limit !== null ? (string) $campaign->daily_limit : '',
         ];
     }
 

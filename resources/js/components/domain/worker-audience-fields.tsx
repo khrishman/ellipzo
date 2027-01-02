@@ -7,13 +7,24 @@ interface WorkerAudienceFieldsProps {
     levels: WorkerLevelRule[];
     onAudienceChange: (value: WorkerAudience) => void;
     onMinLevelChange: (value: string) => void;
-    errors?: { worker_audience?: string; min_worker_level?: string };
+    dailyLimit: string;
+    onDailyLimitChange: (value: string) => void;
+    errors?: { worker_audience?: string; min_worker_level?: string; daily_limit?: string };
 }
 
 const selectClass = 'focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900';
 
 /** Who may do a campaign: everyone or favourites only, and a minimum worker level. */
-export function WorkerAudienceFields({ audience, minLevel, levels, onAudienceChange, onMinLevelChange, errors }: WorkerAudienceFieldsProps) {
+export function WorkerAudienceFields({
+    audience,
+    minLevel,
+    levels,
+    onAudienceChange,
+    onMinLevelChange,
+    dailyLimit,
+    onDailyLimitChange,
+    errors,
+}: WorkerAudienceFieldsProps) {
     return (
         <fieldset className="space-y-4">
             <legend className="text-label text-neutral-700">Who can do this task</legend>
@@ -45,6 +56,22 @@ export function WorkerAudienceFields({ audience, minLevel, levels, onAudienceCha
                 </select>
                 <p className="text-caption mt-1.5 text-neutral-500">A higher level means fewer workers, but ones with a better record.</p>
                 {errors?.min_worker_level && <p className="text-body-sm mt-1.5 text-danger-text">{errors.min_worker_level}</p>}
+            </div>
+
+            <div>
+                <label htmlFor="daily_limit" className="text-label block text-neutral-700">
+                    Most submissions per day (optional)
+                </label>
+                <input
+                    id="daily_limit"
+                    type="number"
+                    min={1}
+                    value={dailyLimit}
+                    onChange={(e) => onDailyLimitChange(e.target.value)}
+                    className={selectClass}
+                />
+                <p className="text-caption mt-1.5 text-neutral-500">Spreads the work over several days. Leave empty for no limit.</p>
+                {errors?.daily_limit && <p className="text-body-sm mt-1.5 text-danger-text">{errors.daily_limit}</p>}
             </div>
         </fieldset>
     );

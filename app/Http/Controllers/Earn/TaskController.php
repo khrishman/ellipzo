@@ -37,11 +37,26 @@ final class TaskController extends Controller
         $user = $request->user();
         $problem = $this->eligibility->workerProblem($user);
 
+        $search = $request->query('q');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 100) : '';
+        $sort = $request->query('sort');
+        $sort = is_string($sort) && in_array($sort, TaskQuery::SORTS, true) ? $sort : 'reward';
+
+        $page = $problem === null ? $this->tasks->pageFor($user, $search, $sort) : null;
+
         return Inertia::render('tasks/index', [
             'blockedReason' => $problem?->message(),
-            'tasks' => $problem === null
-                ? $this->tasks->availableFor($user)->map(fn (Campaign $c): array => $this->presenter->task($c))->values()->all()
+            'tasks' => $page !== null
+                ? collect($page->items())->map(fn (Campaign $c): array => $this->presenter->task($c))->values()->all()
                 : [],
+            'filters' => ['q' => $search, 'sort' => $sort],
+            'pagination' => $page !== null ? [
+                'page' => $page->currentPage(),
+                'lastPage' => $page->lastPage(),
+                'total' => $page->total(),
+                'prevUrl' => $page->previousPageUrl(),
+                'nextUrl' => $page->nextPageUrl(),
+            ] : null,
         ]);
     }
 

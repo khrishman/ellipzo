@@ -31,5 +31,6 @@ final readonly class CampaignInput
         public array $countryCodes,
         public WorkerAudience $workerAudience = WorkerAudience::Everyone,
         public int $minWorkerLevel = 0,
+        public ?int $dailyLimit = null,
     ) {}
 }

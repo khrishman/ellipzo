@@ -17,6 +17,7 @@ final readonly class LiveCampaignChanges
 {
     /**
      * @param  int  $addSlots  slots to add and fund now (0 for none)
+     * @param  int|null  $dailyLimit  most new submissions per day, null for no limit
      * @param  list<string>  $countryCodes  ISO alpha-2, upper case; empty means every open country
      */
     public function __construct(
@@ -25,5 +26,6 @@ final readonly class LiveCampaignChanges
         public array $countryCodes,
         public WorkerAudience $workerAudience,
         public int $minWorkerLevel,
+        public ?int $dailyLimit = null,
     ) {}
 }

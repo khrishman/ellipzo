@@ -71,6 +71,9 @@ class HandleInertiaRequests extends Middleware
             'notifications' => fn (): array => [
                 'unread' => $user ? $user->unreadNotifications()->count() : 0,
             ],
+            // Counts from a bulk review (approved or rejected, skipped),
+            // shown once after the redirect.
+            'bulkResult' => fn (): ?array => $request->session()->get('bulkResult'),
         ];
     }
 }

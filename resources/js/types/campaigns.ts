@@ -59,6 +59,7 @@ export interface CampaignDetail extends CampaignSummary {
     workerAudience: WorkerAudience;
     workerAudienceLabel: string;
     minWorkerLevel: number;
+    dailyLimit: number | null;
     topUps: CampaignTopUp[];
     submittedAt: string | null;
     activatedAt: string | null;

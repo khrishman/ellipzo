@@ -135,6 +135,8 @@ final class CampaignService
                 throw CampaignException::because(CampaignErrorCode::InvalidSchedule);
             }
 
+            $this->assertValidDailyLimit($changes->dailyLimit);
+
             if ($changes->addSlots > 0) {
                 if ($locked->slots + $changes->addSlots > (int) config('campaigns.max_slots')) {
                     throw CampaignException::because(CampaignErrorCode::InvalidTopUp);
@@ -160,6 +162,7 @@ final class CampaignService
             $locked->ends_at = $changes->endsAt;
             $locked->worker_audience = $changes->workerAudience;
             $locked->min_worker_level = $changes->minWorkerLevel;
+            $locked->daily_limit = $changes->dailyLimit;
             $locked->save();
             $locked->countries()->sync($changes->countryCodes);
 
@@ -191,6 +194,7 @@ final class CampaignService
             )),
             workerAudience: $campaign->worker_audience,
             minWorkerLevel: min($campaign->min_worker_level, WorkerStats::maxLevel()),
+            dailyLimit: $campaign->daily_limit !== null ? min($campaign->daily_limit, $campaign->slots) : null,
         ));
     }
 
@@ -488,6 +492,14 @@ final class CampaignService
 
         $this->assertValidCountries($input->countryCodes);
         $this->assertValidAudience($input->minWorkerLevel);
+        $this->assertValidDailyLimit($input->dailyLimit);
+    }
+
+    private function assertValidDailyLimit(?int $dailyLimit): void
+    {
+        if ($dailyLimit !== null && ($dailyLimit < 1 || $dailyLimit > (int) config('campaigns.max_slots'))) {
+            throw CampaignException::because(CampaignErrorCode::InvalidDailyLimit);
+        }
     }
 
     /**
@@ -521,6 +533,7 @@ final class CampaignService
         $campaign->ends_at = $input->endsAt;
         $campaign->worker_audience = $input->workerAudience;
         $campaign->min_worker_level = $input->minWorkerLevel;
+        $campaign->daily_limit = $input->dailyLimit;
         $campaign->applyPlatformFee($this->fees->current());
     }
 

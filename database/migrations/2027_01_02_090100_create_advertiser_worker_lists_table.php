@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Schema;
  * to favourites. A worker is on at most one of an advertiser's lists.
  *
  * Campaigns get who may do them: worker_audience (everyone or favourites)
- * and min_worker_level (0 = any level, see config/campaigns.php).
+ * and min_worker_level (0 = any level, see config/campaigns.php), plus an
+ * optional daily_limit on new submissions per day.
  */
 return new class extends Migration
 {
@@ -30,13 +31,14 @@ return new class extends Migration
         Schema::table('campaigns', function (Blueprint $table) {
             $table->string('worker_audience', 20)->default('everyone')->after('ends_at');
             $table->unsignedTinyInteger('min_worker_level')->default(0)->after('worker_audience');
+            $table->unsignedInteger('daily_limit')->nullable()->after('min_worker_level');
         });
     }
 
     public function down(): void
     {
         Schema::table('campaigns', function (Blueprint $table) {
-            $table->dropColumn(['worker_audience', 'min_worker_level']);
+            $table->dropColumn(['worker_audience', 'min_worker_level', 'daily_limit']);
         });
 
         Schema::dropIfExists('advertiser_worker_lists');

@@ -13,6 +13,7 @@ interface LiveFormValues {
     countries: string[];
     worker_audience: WorkerAudience;
     min_worker_level: string;
+    daily_limit: string;
 }
 
 interface LiveCampaignProps {
@@ -139,6 +140,8 @@ export default function LiveCampaign({ campaign, values, balances, countryOption
                         levels={limits.levels}
                         onAudienceChange={(value) => setData('worker_audience', value)}
                         onMinLevelChange={(value) => setData('min_worker_level', value)}
+                        dailyLimit={data.daily_limit}
+                        onDailyLimitChange={(value) => setData('daily_limit', value)}
                         errors={errors}
                     />
 

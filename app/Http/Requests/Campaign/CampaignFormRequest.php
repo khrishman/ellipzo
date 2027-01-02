@@ -44,6 +44,7 @@ class CampaignFormRequest extends FormRequest
             'countries.*' => ['string', 'size:2', 'distinct', 'exists:countries,code'],
             'worker_audience' => ['nullable', Rule::enum(WorkerAudience::class)],
             'min_worker_level' => ['nullable', 'integer', 'min:0', 'max:'.WorkerStats::maxLevel()],
+            'daily_limit' => ['nullable', 'integer', 'min:1', 'max:'.(int) config('campaigns.max_slots')],
         ];
     }
 
@@ -77,6 +78,7 @@ class CampaignFormRequest extends FormRequest
             )),
             workerAudience: WorkerAudience::tryFrom($this->string('worker_audience')->toString()) ?? WorkerAudience::Everyone,
             minWorkerLevel: $this->integer('min_worker_level'),
+            dailyLimit: $this->filled('daily_limit') ? $this->integer('daily_limit') : null,
         );
     }
 }

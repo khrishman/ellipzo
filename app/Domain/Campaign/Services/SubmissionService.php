@@ -90,6 +90,10 @@ final class SubmissionService
                     throw CampaignException::because(CampaignErrorCode::NoSlotsLeft);
                 }
 
+                if ($locked->daily_limit !== null && $locked->submissionsToday() >= $locked->daily_limit) {
+                    throw CampaignException::because(CampaignErrorCode::DailyLimitReached);
+                }
+
                 $submission = new CampaignSubmission;
                 $submission->campaign_id = $locked->id;
                 $submission->worker_id = $worker->id;
@@ -180,6 +184,39 @@ final class SubmissionService
 
             return $locked;
         });
+    }
+
+    /**
+     * Approves or rejects many pending submissions, each in its own
+     * transaction through approve() / reject(), so one that has moved on
+     * or isn't the reviewer's to review doesn't stop the rest.
+     *
+     * @param  list<string>  $submissionIds
+     * @return array{done: int, skipped: int}
+     */
+    public function reviewMany(User $reviewer, array $submissionIds, bool $approve, string $reason = ''): array
+    {
+        $done = 0;
+        $skipped = 0;
+
+        $submissions = CampaignSubmission::query()
+            ->whereIn('id', array_values(array_unique($submissionIds)))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        $skipped += count(array_unique($submissionIds)) - $submissions->count();
+
+        foreach ($submissions as $submission) {
+            try {
+                $approve ? $this->approve($reviewer, $submission) : $this->reject($reviewer, $submission, $reason);
+                $done++;
+            } catch (CampaignException) {
+                $skipped++;
+            }
+        }
+
+        return ['done' => $done, 'skipped' => $skipped];
     }
 
     /**

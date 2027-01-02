@@ -128,6 +128,7 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/funds/deposits/{deposit}/cancel', [DepositController::class, 'cancel'])->middleware('throttle:10,1')->name('funds.cancel');
 
         Route::get('/reviews', [SubmissionReviewController::class, 'index'])->name('reviews.index');
+        Route::post('/submissions/bulk', [SubmissionReviewController::class, 'bulk'])->middleware('throttle:20,1')->name('submissions.bulk');
         Route::post('/submissions/{submission}/approve', [SubmissionReviewController::class, 'approve'])->name('submissions.approve');
         Route::post('/submissions/{submission}/reject', [SubmissionReviewController::class, 'reject'])->name('submissions.reject');
     });

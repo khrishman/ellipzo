@@ -70,6 +70,9 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::get('/submissions', [SubmissionModerationController::class, 'index'])
         ->middleware('permission:submissions.moderate')
         ->name('submissions.index');
+    Route::post('/submissions/bulk', [SubmissionModerationController::class, 'bulk'])
+        ->middleware(['permission:submissions.moderate', 'throttle:20,1'])
+        ->name('submissions.bulk');
     Route::post('/submissions/{submission}/approve', [SubmissionModerationController::class, 'approve'])
         ->middleware('permission:submissions.moderate')
         ->name('submissions.approve');

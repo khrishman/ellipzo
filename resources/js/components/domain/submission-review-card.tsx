@@ -16,6 +16,9 @@ interface SubmissionReviewCardProps {
     onDone?: (message: string) => void;
     /** Show "Favourite" and "Block" buttons (advertiser pages only). */
     listActions?: boolean;
+    /** Show a checkbox for bulk review. */
+    selected?: boolean;
+    onToggleSelected?: () => void;
 }
 
 const listNotices: Record<WorkerListType, string> = {
@@ -31,7 +34,15 @@ function workerLabel(worker: ReviewSubmission['worker']): string {
     return worker.username ? `@${worker.username}` : 'A worker';
 }
 
-export function SubmissionReviewCard({ submission, actionBase, showCampaign = false, onDone, listActions = false }: SubmissionReviewCardProps) {
+export function SubmissionReviewCard({
+    submission,
+    actionBase,
+    showCampaign = false,
+    onDone,
+    listActions = false,
+    selected,
+    onToggleSelected,
+}: SubmissionReviewCardProps) {
     const [rejecting, setRejecting] = useState(false);
     const [reason, setReason] = useState('');
     const [busy, setBusy] = useState<'approve' | 'reject' | WorkerListType | null>(null);
@@ -94,18 +105,30 @@ export function SubmissionReviewCard({ submission, actionBase, showCampaign = fa
     return (
         <li className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                    {showCampaign && <p className="text-body font-medium text-neutral-900">{submission.campaignTitle}</p>}
-                    <p className="text-body-sm text-neutral-600">
-                        {workerLabel(submission.worker)} &middot; sent {formatDate(submission.submittedAt)} &middot; {formatMoney(submission.reward)}
-                    </p>
-                    {submission.worker.stats && (
-                        <p className="text-caption text-neutral-500" data-testid="worker-stats">
-                            {workerStatsText(submission.worker.stats)}
-                            {submission.worker.list === 'favourite' && ' · Favourite'}
-                            {submission.worker.list === 'blocked' && ' · Blocked'}
-                        </p>
+                <div className="flex items-start gap-3">
+                    {onToggleSelected && submission.canReview && (
+                        <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={selected ?? false}
+                            onChange={onToggleSelected}
+                            aria-label={`Select proof from ${workerLabel(submission.worker)}`}
+                        />
                     )}
+                    <div className="space-y-1">
+                        {showCampaign && <p className="text-body font-medium text-neutral-900">{submission.campaignTitle}</p>}
+                        <p className="text-body-sm text-neutral-600">
+                            {workerLabel(submission.worker)} &middot; sent {formatDate(submission.submittedAt)} &middot;{' '}
+                            {formatMoney(submission.reward)}
+                        </p>
+                        {submission.worker.stats && (
+                            <p className="text-caption text-neutral-500" data-testid="worker-stats">
+                                {workerStatsText(submission.worker.stats)}
+                                {submission.worker.list === 'favourite' && ' · Favourite'}
+                                {submission.worker.list === 'blocked' && ' · Blocked'}
+                            </p>
+                        )}
+                    </div>
                 </div>
                 <StatusPill status={submission.status} label={submission.statusLabel} />
             </div>

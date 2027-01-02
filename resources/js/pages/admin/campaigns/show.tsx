@@ -128,6 +128,7 @@ export default function AdminCampaignShow({ campaign, advertiserBalance, balance
                         <dd className="text-body-sm text-neutral-900">
                             {campaign.workerAudienceLabel}
                             {campaign.minWorkerLevel > 0 ? `, level ${campaign.minWorkerLevel} and up` : ''}
+                            {campaign.dailyLimit ? `, at most ${campaign.dailyLimit} a day` : ''}
                         </dd>
                     </div>
                 </dl>

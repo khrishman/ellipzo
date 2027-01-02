@@ -20,6 +20,7 @@ interface CampaignFormValues {
     countries: string[];
     worker_audience: WorkerAudience;
     min_worker_level: string;
+    daily_limit: string;
 }
 
 interface CampaignFormProps {
@@ -45,6 +46,7 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
         countries: values?.countries ?? [],
         worker_audience: values?.worker_audience ?? 'everyone',
         min_worker_level: values?.min_worker_level ?? '0',
+        daily_limit: values?.daily_limit ?? '',
     });
     const generalError = (errors as Record<string, string | undefined>).campaign;
     const cost = campaignCostPreview(data.reward, data.slots, limits.platformFee);
@@ -272,6 +274,8 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
                         levels={limits.levels ?? []}
                         onAudienceChange={(value) => setData('worker_audience', value)}
                         onMinLevelChange={(value) => setData('min_worker_level', value)}
+                        dailyLimit={data.daily_limit}
+                        onDailyLimitChange={(value) => setData('daily_limit', value)}
                         errors={errors}
                     />
 

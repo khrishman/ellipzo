@@ -35,6 +35,8 @@ enum CampaignErrorCode: string
     case WorkerLevelTooLow = 'worker_level_too_low';
     case WorkerListFull = 'worker_list_full';
     case TopUpNotCovered = 'top_up_not_covered';
+    case InvalidDailyLimit = 'invalid_daily_limit';
+    case DailyLimitReached = 'daily_limit_reached';
 
     public function message(): string
     {
@@ -62,6 +64,8 @@ enum CampaignErrorCode: string
             self::WorkerNotAllowed => 'This task is not available to you.',
             self::WorkerLevelTooLow => 'This task is for workers at a higher level. Your level goes up as more of your tasks are approved.',
             self::WorkerListFull => 'Your worker list is full. Remove someone before adding more.',
+            self::InvalidDailyLimit => 'The daily limit must be between 1 and the number of slots.',
+            self::DailyLimitReached => 'This task has had all the submissions it takes today. Try again tomorrow.',
             self::TopUpNotCovered => 'Your advertising balance does not cover the extra slots. Add funds first, or add fewer slots.',
         };
     }

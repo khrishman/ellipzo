@@ -43,6 +43,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $ends_at
  * @property WorkerAudience $worker_audience
  * @property int $min_worker_level
+ * @property int|null $daily_limit
  * @property CampaignStatus $status
  * @property string|null $review_note
  * @property int|null $reviewed_by
@@ -72,6 +73,7 @@ class Campaign extends Model
             'ends_at' => 'datetime',
             'worker_audience' => WorkerAudience::class,
             'min_worker_level' => 'integer',
+            'daily_limit' => 'integer',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'activated_at' => 'datetime',
@@ -155,6 +157,12 @@ class Campaign extends Model
     public function isLive(): bool
     {
         return in_array($this->status, [CampaignStatus::Active, CampaignStatus::Paused], true);
+    }
+
+    /** Submissions received since the start of today (app time zone). */
+    public function submissionsToday(?Carbon $now = null): int
+    {
+        return $this->submissions()->where('created_at', '>=', ($now ?? Carbon::now())->copy()->startOfDay())->count();
     }
 
     public function slotsLeft(): int
