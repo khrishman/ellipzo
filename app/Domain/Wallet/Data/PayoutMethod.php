@@ -38,6 +38,8 @@ final readonly class PayoutMethod
         public ?Money $minimum = null,
         ?Money $fee = null,
         public ?Money $feeFreeFrom = null,
+        public ?string $provider = null,
+        public ?string $providerCurrency = null,
     ) {
         if (preg_match('/^[a-z0-9_-]{1,40}$/', $key) !== 1) {
             throw new InvalidArgumentException('Payout method keys must be 1-40 lowercase letters, digits, dashes or underscores.');
@@ -59,6 +61,10 @@ final readonly class PayoutMethod
 
         if ($this->fee->isNegative()) {
             throw new InvalidArgumentException("Payout method [{$key}] fee cannot be negative.");
+        }
+
+        if ($provider !== null && ($network === null || $providerCurrency === null || preg_match('/^[a-z0-9]{2,20}$/', $providerCurrency) !== 1)) {
+            throw new InvalidArgumentException("Payout method [{$key}] can only use a payout provider for a crypto network, with the provider's coin code.");
         }
     }
 
@@ -89,6 +95,8 @@ final readonly class PayoutMethod
             minimum: self::usd($config['minimum_usd'] ?? null, $key, 'minimum_usd'),
             fee: self::usd($config['fee_usd'] ?? null, $key, 'fee_usd'),
             feeFreeFrom: self::usd($config['fee_free_from_usd'] ?? null, $key, 'fee_free_from_usd'),
+            provider: self::optional($config['provider'] ?? null),
+            providerCurrency: self::optional($config['provider_currency'] ?? null),
         );
     }
 
@@ -193,6 +201,13 @@ final readonly class PayoutMethod
             'fee' => $this->fee->toDecimalString(),
             'feeFreeFrom' => $this->feeFreeFrom?->toDecimalString(),
         ];
+    }
+
+    private static function optional(mixed $value): ?string
+    {
+        $value = is_scalar($value) ? trim((string) $value) : '';
+
+        return $value === '' ? null : $value;
     }
 
     private static function usd(mixed $value, string $key, string $field): ?Money

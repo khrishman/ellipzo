@@ -11,3 +11,4 @@ Artisan::command('inspire', function () {
 Schedule::command('campaigns:process')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('deposits:check-online')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('deposits:collect-returns')->hourly()->withoutOverlapping();
+Schedule::command('payouts:check-provider')->everyFiveMinutes()->withoutOverlapping();

@@ -97,6 +97,25 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
         ->middleware('permission:withdrawals.approve')
         ->name('payouts.clear-review');
 
+    // Automatic payouts through a payout provider (NOWPayments): send a
+    // batch, confirm it with its 2FA code, ask again, or take a request
+    // back to pay by hand.
+    Route::post('/payouts/provider/send', [PayoutQueueController::class, 'sendToProvider'])
+        ->middleware(['permission:withdrawals.approve', 'throttle:10,1'])
+        ->name('payouts.provider.send');
+
+    Route::post('/payouts/provider/confirm', [PayoutQueueController::class, 'confirmProviderBatch'])
+        ->middleware(['permission:withdrawals.approve', 'throttle:10,1'])
+        ->name('payouts.provider.confirm');
+
+    Route::post('/payouts/{withdrawal}/provider/check', [PayoutQueueController::class, 'checkProvider'])
+        ->middleware(['permission:withdrawals.approve', 'throttle:30,1'])
+        ->name('payouts.provider.check');
+
+    Route::post('/payouts/{withdrawal}/provider/manual', [PayoutQueueController::class, 'moveToManual'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.provider.manual');
+
     // Deposit queue: deposits.review to see requests and open proof
     // screenshots, deposits.approve to act; DepositService re-checks it.
     Route::get('/deposits', [DepositQueueController::class, 'index'])

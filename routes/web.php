@@ -13,6 +13,7 @@ use App\Http\Controllers\LegalAcceptanceController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Notification\NotificationController;
 use App\Http\Controllers\Payment\NowPaymentsIpnController;
+use App\Http\Controllers\Payment\NowPaymentsPayoutIpnController;
 use App\Http\Controllers\Payment\StripeWebhookController;
 use App\Http\Controllers\Payment\OnlineDepositReturnController;
 use App\Http\Controllers\Referral\ReferralController;
@@ -66,6 +67,12 @@ Route::post('/payments/nowpayments/ipn', NowPaymentsIpnController::class)
     ->withoutMiddleware(ValidateCsrfToken::class)
     ->middleware('throttle:120,1')
     ->name('payments.nowpayments.ipn');
+
+// NOWPayments' signed payout callback (see NowPaymentsPayoutIpnController).
+Route::post('/payments/nowpayments/payout-ipn', NowPaymentsPayoutIpnController::class)
+    ->withoutMiddleware(ValidateCsrfToken::class)
+    ->middleware('throttle:120,1')
+    ->name('payments.nowpayments.payout-ipn');
 
 // Stripe's signed webhook for card deposits: checkout results, refunds and
 // chargebacks. Like the NOWPayments callback it only triggers server-to-

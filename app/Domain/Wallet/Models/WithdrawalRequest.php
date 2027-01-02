@@ -67,7 +67,20 @@ class WithdrawalRequest extends Model
             'cancelled_at' => 'datetime',
             'review_flagged_at' => 'datetime',
             'review_cleared_at' => 'datetime',
+            'provider_sent_at' => 'datetime',
+            'provider_verified_at' => 'datetime',
+            'provider_checked_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Sent to a payout provider and not back with staff: a manual payment,
+     * rejection or provider send must wait until the provider answers or
+     * staff move it back to manual.
+     */
+    public function isWithProvider(): bool
+    {
+        return $this->provider !== null;
     }
 
     public function amount(): Money
@@ -172,6 +185,10 @@ class WithdrawalRequest extends Model
 
         if ($model->hold_transaction_id === null) {
             $fail('A withdrawal request must be linked to its hold transaction.');
+        }
+
+        if ($model->provider !== null && $model->status !== WithdrawalStatus::Processing && $model->status !== WithdrawalStatus::Paid) {
+            $fail('Only a withdrawal being paid can be with a payout provider.');
         }
 
         match ($model->status) {
