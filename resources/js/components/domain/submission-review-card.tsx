@@ -5,7 +5,8 @@ import type { FormEvent } from 'react';
 import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { ReviewSubmission } from '@/types/campaigns';
+import { workerStatsText } from '@/lib/workers';
+import type { ReviewSubmission, WorkerListType } from '@/types/campaigns';
 
 interface SubmissionReviewCardProps {
     submission: ReviewSubmission;
@@ -13,7 +14,17 @@ interface SubmissionReviewCardProps {
     actionBase: string;
     showCampaign?: boolean;
     onDone?: (message: string) => void;
+    /** Show "Favourite" and "Block" buttons (advertiser pages only). */
+    listActions?: boolean;
+    /** Show a checkbox for bulk review. */
+    selected?: boolean;
+    onToggleSelected?: () => void;
 }
+
+const listNotices: Record<WorkerListType, string> = {
+    favourite: 'Added to your favourite workers.',
+    blocked: 'Worker blocked. They won’t see your tasks from now on. Proof they already sent still needs your review.',
+};
 
 function workerLabel(worker: ReviewSubmission['worker']): string {
     if (worker.name) {
@@ -23,11 +34,38 @@ function workerLabel(worker: ReviewSubmission['worker']): string {
     return worker.username ? `@${worker.username}` : 'A worker';
 }
 
-export function SubmissionReviewCard({ submission, actionBase, showCampaign = false, onDone }: SubmissionReviewCardProps) {
+export function SubmissionReviewCard({
+    submission,
+    actionBase,
+    showCampaign = false,
+    onDone,
+    listActions = false,
+    selected,
+    onToggleSelected,
+}: SubmissionReviewCardProps) {
     const [rejecting, setRejecting] = useState(false);
     const [reason, setReason] = useState('');
-    const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
+    const [busy, setBusy] = useState<'approve' | 'reject' | WorkerListType | null>(null);
     const [error, setError] = useState<string | null>(null);
+
+    function addToList(list: WorkerListType) {
+        if (list === 'blocked' && !window.confirm('Block this worker? They won’t see any of your tasks.')) {
+            return;
+        }
+
+        setBusy(list);
+        setError(null);
+        router.post(
+            `/advertise/submissions/${submission.id}/worker-list`,
+            { list },
+            {
+                preserveScroll: true,
+                onSuccess: () => onDone?.(listNotices[list]),
+                onError: (errors) => setError(errors.workers ?? errors.list ?? 'That did not work. Try again.'),
+                onFinish: () => setBusy(null),
+            },
+        );
+    }
 
     function approve() {
         setBusy('approve');
@@ -67,11 +105,30 @@ export function SubmissionReviewCard({ submission, actionBase, showCampaign = fa
     return (
         <li className="space-y-3 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                    {showCampaign && <p className="text-body font-medium text-neutral-900">{submission.campaignTitle}</p>}
-                    <p className="text-body-sm text-neutral-600">
-                        {workerLabel(submission.worker)} &middot; sent {formatDate(submission.submittedAt)} &middot; {formatMoney(submission.reward)}
-                    </p>
+                <div className="flex items-start gap-3">
+                    {onToggleSelected && submission.canReview && (
+                        <input
+                            type="checkbox"
+                            className="mt-1"
+                            checked={selected ?? false}
+                            onChange={onToggleSelected}
+                            aria-label={`Select proof from ${workerLabel(submission.worker)}`}
+                        />
+                    )}
+                    <div className="space-y-1">
+                        {showCampaign && <p className="text-body font-medium text-neutral-900">{submission.campaignTitle}</p>}
+                        <p className="text-body-sm text-neutral-600">
+                            {workerLabel(submission.worker)} &middot; sent {formatDate(submission.submittedAt)} &middot;{' '}
+                            {formatMoney(submission.reward)}
+                        </p>
+                        {submission.worker.stats && (
+                            <p className="text-caption text-neutral-500" data-testid="worker-stats">
+                                {workerStatsText(submission.worker.stats)}
+                                {submission.worker.list === 'favourite' && ' · Favourite'}
+                                {submission.worker.list === 'blocked' && ' · Blocked'}
+                            </p>
+                        )}
+                    </div>
                 </div>
                 <StatusPill status={submission.status} label={submission.statusLabel} />
             </div>
@@ -107,6 +164,21 @@ export function SubmissionReviewCard({ submission, actionBase, showCampaign = fa
                     <Button size="sm" variant="secondary" onClick={() => setRejecting(true)}>
                         Reject
                     </Button>
+                </div>
+            )}
+
+            {listActions && (
+                <div className="flex flex-wrap gap-2">
+                    {submission.worker.list !== 'favourite' && (
+                        <Button size="sm" variant="ghost" isLoading={busy === 'favourite'} onClick={() => addToList('favourite')}>
+                            Add to favourites
+                        </Button>
+                    )}
+                    {submission.worker.list !== 'blocked' && (
+                        <Button size="sm" variant="ghost" isLoading={busy === 'blocked'} onClick={() => addToList('blocked')}>
+                            Block worker
+                        </Button>
+                    )}
                 </div>
             )}
 

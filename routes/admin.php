@@ -5,9 +5,11 @@ use App\Http\Controllers\Admin\AdminOverviewController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\CampaignModerationController;
 use App\Http\Controllers\Admin\DepositQueueController;
+use App\Http\Controllers\Admin\ExportController;
 use App\Http\Controllers\Admin\PayoutQueueController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\ReferralAdminController;
+use App\Http\Controllers\Admin\SiteNoticeController;
 use App\Http\Controllers\Admin\StaffAccessController;
 use App\Http\Controllers\Admin\SubmissionModerationController;
 use App\Http\Controllers\Admin\SupportQueueController;
@@ -25,6 +27,27 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::get('/', [AdminOverviewController::class, 'show'])
         ->middleware('permission:admin.overview.view')
         ->name('overview');
+
+    // CSV exports: each download re-checks its own permission
+    // (CsvExports::catalog) and is written to the audit log.
+    Route::get('/exports', [ExportController::class, 'index'])
+        ->middleware('permission:admin.overview.view')
+        ->name('exports.index');
+    Route::get('/exports/{type}', [ExportController::class, 'download'])
+        ->middleware(['permission:admin.overview.view', 'throttle:20,1'])
+        ->where('type', '[a-z]+')
+        ->name('exports.download');
+
+    // Site-wide notices (banner for every signed-in user).
+    Route::get('/notices', [SiteNoticeController::class, 'index'])
+        ->middleware('permission:settings.manage')
+        ->name('notices.index');
+    Route::post('/notices', [SiteNoticeController::class, 'store'])
+        ->middleware(['permission:settings.manage', 'throttle:20,1'])
+        ->name('notices.store');
+    Route::post('/notices/{notice}/end', [SiteNoticeController::class, 'end'])
+        ->middleware('permission:settings.manage')
+        ->name('notices.end');
 
     Route::get('/staff-access', [StaffAccessController::class, 'show'])
         ->middleware('permission:staff.view')
@@ -70,6 +93,9 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::get('/submissions', [SubmissionModerationController::class, 'index'])
         ->middleware('permission:submissions.moderate')
         ->name('submissions.index');
+    Route::post('/submissions/bulk', [SubmissionModerationController::class, 'bulk'])
+        ->middleware(['permission:submissions.moderate', 'throttle:20,1'])
+        ->name('submissions.bulk');
     Route::post('/submissions/{submission}/approve', [SubmissionModerationController::class, 'approve'])
         ->middleware('permission:submissions.moderate')
         ->name('submissions.approve');

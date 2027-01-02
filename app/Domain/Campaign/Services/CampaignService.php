@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\Campaign\Services;
 
 use App\Domain\Campaign\Data\CampaignInput;
+use App\Domain\Campaign\Data\LiveCampaignChanges;
 use App\Domain\Campaign\Enums\CampaignErrorCode;
 use App\Domain\Campaign\Enums\CampaignStatus;
 use App\Domain\Campaign\Exceptions\CampaignException;
 use App\Domain\Campaign\Models\Campaign;
+use App\Domain\Campaign\Models\CampaignTopUp;
 use App\Domain\Notification\Services\Notifier;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
@@ -36,6 +38,13 @@ use Illuminate\Support\Str;
  * advertiser's advertising_available balance, which advertisers fund with
  * staff-confirmed deposits (DepositService). Finance staff can still top
  * it up with the audited administrative adjustment.
+ *
+ * Live changes: once a campaign is running or paused its task (title,
+ * steps, proof, link, reward) and fee stay as approved. The advertiser
+ * can still add slots, move the end date, change countries and change
+ * who may do it (changeLive). Added slots are funded straight away at the
+ * campaign's own cost per task, so every slot in a campaign costs the
+ * same and finishing it releases exactly what was reserved.
  */
 final class CampaignService
 {
@@ -91,6 +100,102 @@ final class CampaignService
 
             return $locked;
         });
+    }
+
+    /**
+     * Changes a running or paused campaign. Added slots are charged now
+     * from advertising_available at the campaign's cost per task (worker
+     * reward + its fixed platform fee); if the balance doesn't cover them
+     * nothing changes.
+     */
+    public function changeLive(User $advertiser, Campaign $campaign, LiveCampaignChanges $changes): Campaign
+    {
+        $this->eligibility->assertCanAdvertise($advertiser);
+
+        if ($changes->addSlots < 0 || $changes->addSlots > (int) config('campaigns.max_top_up_slots', 10000)) {
+            throw CampaignException::because(CampaignErrorCode::InvalidTopUp);
+        }
+
+        if ($changes->endsAt !== null && $changes->endsAt->lte(Carbon::now())) {
+            throw CampaignException::because(CampaignErrorCode::InvalidSchedule);
+        }
+
+        $this->assertValidAudience($changes->minWorkerLevel);
+        $this->assertValidCountries($changes->countryCodes);
+
+        return DB::transaction(function () use ($advertiser, $campaign, $changes): Campaign {
+            $locked = $this->lock($campaign);
+            $this->assertOwner($advertiser, $locked);
+
+            if (! $locked->isLive()) {
+                throw CampaignException::because(CampaignErrorCode::NotLive);
+            }
+
+            if ($changes->endsAt !== null && $locked->starts_at !== null && $changes->endsAt->lte($locked->starts_at)) {
+                throw CampaignException::because(CampaignErrorCode::InvalidSchedule);
+            }
+
+            $this->assertValidDailyLimit($changes->dailyLimit);
+
+            if ($changes->addSlots > 0) {
+                if ($locked->slots + $changes->addSlots > (int) config('campaigns.max_slots')) {
+                    throw CampaignException::because(CampaignErrorCode::InvalidTopUp);
+                }
+
+                $costPerTask = $locked->costPerTask();
+                $amount = $costPerTask->multiplyByInteger($changes->addSlots);
+
+                $topUp = new CampaignTopUp;
+                $topUp->campaign_id = $locked->id;
+                $topUp->advertiser_id = $advertiser->id;
+                $topUp->slots_added = $changes->addSlots;
+                $topUp->cost_per_task_atomic = $costPerTask->atomic();
+                $topUp->amount_atomic = $amount->atomic();
+                $topUp->save();
+
+                $this->ledger->reserveTopUp($locked, $topUp, $advertiser);
+
+                $locked->slots += $changes->addSlots;
+                $locked->budget_atomic += $amount->atomic();
+            }
+
+            $locked->ends_at = $changes->endsAt;
+            $locked->worker_audience = $changes->workerAudience;
+            $locked->min_worker_level = $changes->minWorkerLevel;
+            $locked->daily_limit = $changes->dailyLimit;
+            $locked->save();
+            $locked->countries()->sync($changes->countryCodes);
+
+            return $locked;
+        });
+    }
+
+    /**
+     * A new draft with the same task, reward, slots, countries and worker
+     * rules, for running a campaign again. Dates are left empty.
+     */
+    public function duplicate(User $advertiser, Campaign $campaign): Campaign
+    {
+        $this->assertOwner($advertiser, $campaign);
+        $campaign->loadMissing('countries:code');
+
+        return $this->create($advertiser, new CampaignInput(
+            title: $campaign->title,
+            instructions: $campaign->instructions,
+            proofInstructions: $campaign->proof_instructions,
+            taskUrl: $campaign->task_url,
+            reward: $campaign->reward(),
+            slots: $campaign->slots,
+            startsAt: null,
+            endsAt: null,
+            countryCodes: array_values(array_filter(
+                $campaign->countries->pluck('code')->all(),
+                fn (string $code): bool => $this->eligibility->isEarningCountry($code),
+            )),
+            workerAudience: $campaign->worker_audience,
+            minWorkerLevel: min($campaign->min_worker_level, WorkerStats::maxLevel()),
+            dailyLimit: $campaign->daily_limit !== null ? min($campaign->daily_limit, $campaign->slots) : null,
+        ));
     }
 
     public function submitForReview(User $advertiser, Campaign $campaign): Campaign
@@ -385,10 +490,34 @@ final class CampaignService
             }
         }
 
-        foreach ($input->countryCodes as $code) {
+        $this->assertValidCountries($input->countryCodes);
+        $this->assertValidAudience($input->minWorkerLevel);
+        $this->assertValidDailyLimit($input->dailyLimit);
+    }
+
+    private function assertValidDailyLimit(?int $dailyLimit): void
+    {
+        if ($dailyLimit !== null && ($dailyLimit < 1 || $dailyLimit > (int) config('campaigns.max_slots'))) {
+            throw CampaignException::because(CampaignErrorCode::InvalidDailyLimit);
+        }
+    }
+
+    /**
+     * @param  list<string>  $countryCodes
+     */
+    private function assertValidCountries(array $countryCodes): void
+    {
+        foreach ($countryCodes as $code) {
             if (! $this->eligibility->isEarningCountry($code)) {
                 throw CampaignException::because(CampaignErrorCode::InvalidCountry);
             }
+        }
+    }
+
+    private function assertValidAudience(int $minWorkerLevel): void
+    {
+        if ($minWorkerLevel < 0 || $minWorkerLevel > WorkerStats::maxLevel()) {
+            throw CampaignException::because(CampaignErrorCode::InvalidWorkerLevel);
         }
     }
 
@@ -402,6 +531,9 @@ final class CampaignService
         $campaign->slots = $input->slots;
         $campaign->starts_at = $input->startsAt;
         $campaign->ends_at = $input->endsAt;
+        $campaign->worker_audience = $input->workerAudience;
+        $campaign->min_worker_level = $input->minWorkerLevel;
+        $campaign->daily_limit = $input->dailyLimit;
         $campaign->applyPlatformFee($this->fees->current());
     }
 
