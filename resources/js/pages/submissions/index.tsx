@@ -96,6 +96,28 @@ export default function Submissions({ balances, stats, submissions }: Submission
                                     {item.status === 'approved' && !item.isAvailable && (
                                         <p className="text-caption text-neutral-500">On hold until {formatDate(item.availableAt)}</p>
                                     )}
+                                    {item.status === 'revision_requested' && (
+                                        <p className="text-body-sm text-warning-text">
+                                            Changes asked for: {item.revisionNote}
+                                            {item.canResubmit && (
+                                                <>
+                                                    {' '}
+                                                    <Link
+                                                        href={`/tasks/${item.campaignId}`}
+                                                        className="focus-ring rounded-sm text-brand-700 underline"
+                                                    >
+                                                        Send new proof
+                                                    </Link>
+                                                    {item.revisionDueAt && <> by {formatDate(item.revisionDueAt)}</>}
+                                                </>
+                                            )}
+                                        </p>
+                                    )}
+                                    {item.status === 'pending' && item.reviewDueAt && (
+                                        <p className="text-caption text-neutral-500">
+                                            Approved automatically if not reviewed by {formatDate(item.reviewDueAt)}
+                                        </p>
+                                    )}
                                     {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
                                 </div>
                                 <StatusPill status={item.status} label={item.isAvailable ? 'Paid' : item.statusLabel} />

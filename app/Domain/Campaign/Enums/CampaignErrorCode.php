@@ -28,6 +28,13 @@ enum CampaignErrorCode: string
     case AlreadySubmitted = 'already_submitted';
     case OwnSubmission = 'own_submission';
     case EndedCampaign = 'ended_campaign';
+    case RevisionUsed = 'revision_used';
+    case RevisionExpired = 'revision_expired';
+    case ProofImagesRequired = 'proof_images_required';
+    case TooManyProofImages = 'too_many_proof_images';
+    case InvalidProofImage = 'invalid_proof_image';
+    case InvalidReviewDays = 'invalid_review_days';
+    case InvalidProofImageCount = 'invalid_proof_image_count';
     case NotLive = 'not_live';
     case InvalidTopUp = 'invalid_top_up';
     case InvalidWorkerLevel = 'invalid_worker_level';
@@ -58,6 +65,13 @@ enum CampaignErrorCode: string
             self::AlreadySubmitted => 'You have already submitted proof for this task.',
             self::OwnSubmission => 'You cannot review your own submission.',
             self::EndedCampaign => 'This campaign has ended.',
+            self::RevisionUsed => 'This proof has already been sent back once. Approve or reject it now.',
+            self::RevisionExpired => 'The time to send new proof for this task has passed.',
+            self::ProofImagesRequired => 'This task needs more screenshots. Add the number the advertiser asked for.',
+            self::TooManyProofImages => 'Too many screenshots. Remove some and try again.',
+            self::InvalidProofImage => 'Screenshots must be JPEG, PNG or WebP images within the size limit.',
+            self::InvalidReviewDays => 'The review time is outside the allowed range.',
+            self::InvalidProofImageCount => 'The number of required screenshots is outside the allowed range.',
             self::NotLive => 'Only a running or paused campaign can be changed this way.',
             self::InvalidTopUp => 'The number of slots to add is outside the allowed range.',
             self::InvalidWorkerLevel => 'Pick one of the worker levels shown.',

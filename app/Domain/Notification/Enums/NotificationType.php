@@ -10,7 +10,8 @@ namespace App\Domain\Notification\Enums;
  *
  * Email defaults: on for the few notices about money or a decision the
  * user is waiting on (a payout paid or refused, a deposit credited or
- * refused, a campaign approved or sent back, a task refused, a support reply). Off for
+ * refused, a campaign approved or sent back, a task refused or sent back
+ * for changes, a support reply). Off for
  * the ones that can arrive many times a day (each approved task, each
  * reward becoming available, each new submission, each referral share,
  * staff queue alerts), so a busy worker or advertiser isn't flooded and
@@ -24,6 +25,7 @@ enum NotificationType: string
     // Earn
     case SubmissionApproved = 'submission_approved';
     case SubmissionRejected = 'submission_rejected';
+    case SubmissionRevisionRequested = 'submission_revision_requested';
     case RewardAvailable = 'reward_available';
 
     // Wallet
@@ -57,6 +59,7 @@ enum NotificationType: string
         return match ($this) {
             self::SubmissionApproved => 'Task approved',
             self::SubmissionRejected => 'Task not approved',
+            self::SubmissionRevisionRequested => 'Changes asked for on a task',
             self::RewardAvailable => 'Reward ready to withdraw',
             self::WithdrawalPaid => 'Withdrawal paid',
             self::WithdrawalRejected => 'Withdrawal refused',
@@ -80,7 +83,7 @@ enum NotificationType: string
     public function group(): string
     {
         return match ($this) {
-            self::SubmissionApproved, self::SubmissionRejected, self::RewardAvailable => 'Earn',
+            self::SubmissionApproved, self::SubmissionRejected, self::SubmissionRevisionRequested, self::RewardAvailable => 'Earn',
             self::WithdrawalPaid, self::WithdrawalRejected, self::WithdrawalHeld => 'Withdrawals',
             self::CampaignApproved, self::CampaignReturned, self::CampaignFinished,
             self::SubmissionReceived, self::DepositApproved, self::DepositRejected => 'Advertise',
@@ -95,6 +98,7 @@ enum NotificationType: string
     {
         return match ($this) {
             self::SubmissionRejected,
+            self::SubmissionRevisionRequested,
             self::WithdrawalPaid,
             self::WithdrawalRejected,
             self::WithdrawalHeld,

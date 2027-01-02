@@ -9,6 +9,7 @@ use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
 use App\Domain\Campaign\Services\CampaignEligibility;
 use App\Domain\Campaign\Services\CampaignPresenter;
+use App\Domain\Campaign\Services\ProofImageStore;
 use App\Domain\Campaign\Services\SubmissionService;
 use App\Domain\Campaign\Services\TaskQuery;
 use App\Domain\Campaign\Services\WorkerStats;
@@ -67,7 +68,7 @@ final class TaskController extends Controller
         $user = $request->user();
 
         $submission = CampaignSubmission::query()
-            ->with('campaign:id,title')
+            ->with(['campaign:id,title', 'images:id,submission_id,position'])
             ->where('campaign_id', $campaign->id)
             ->where('worker_id', $user->id)
             ->first();
@@ -80,6 +81,8 @@ final class TaskController extends Controller
         return Inertia::render('tasks/show', [
             'task' => $this->presenter->task($campaign, withInstructions: true),
             'canSubmit' => $available,
+            'maxProofImages' => ProofImageStore::maxPerSubmission(),
+            'maxProofImageKilobytes' => ProofImageStore::maxKilobytes(),
             // How this advertiser has reviewed proof so far, so workers
             // can judge the task before they spend time on it.
             'advertiserRecord' => $this->stats->advertiserReviewRecord($campaign->advertiser_id),
@@ -95,11 +98,37 @@ final class TaskController extends Controller
                 $campaign,
                 $request->string('proof_text')->toString(),
                 $request->filled('proof_url') ? $request->string('proof_url')->toString() : null,
+                $request->proofImages(),
             );
         } catch (CampaignException $exception) {
             return back()->withErrors(['task' => $exception->getMessage()]);
         }
 
         return redirect()->route('tasks.show', $campaign)->with('status', 'submission-sent');
+    }
+
+    /** New proof after the advertiser asked for changes. */
+    public function resubmit(SubmitTaskRequest $request, Campaign $campaign): RedirectResponse
+    {
+        $submission = CampaignSubmission::query()
+            ->where('campaign_id', $campaign->id)
+            ->where('worker_id', $request->user()->id)
+            ->first();
+
+        abort_if($submission === null, 404);
+
+        try {
+            $this->submissions->resubmit(
+                $request->user(),
+                $submission,
+                $request->string('proof_text')->toString(),
+                $request->filled('proof_url') ? $request->string('proof_url')->toString() : null,
+                $request->proofImages(),
+            );
+        } catch (CampaignException $exception) {
+            return back()->withErrors(['task' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('tasks.show', $campaign)->with('status', 'submission-resent');
     }
 }
