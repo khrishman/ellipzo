@@ -14,7 +14,13 @@ interface AdminSubmissionsProps {
     filters: string[];
 }
 
-const filterLabels: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', all: 'All' };
+const filterLabels: Record<string, string> = {
+    pending: 'Waiting',
+    revision_requested: 'Sent back',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    all: 'All',
+};
 
 export default function AdminSubmissions({ submissions, filter, filters }: AdminSubmissionsProps) {
     const [notice, setNotice] = useState<string | null>(null);

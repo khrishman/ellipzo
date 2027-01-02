@@ -35,6 +35,8 @@ final class AuditLogPresenter
         'deposit.approved' => 'Deposit approved',
         'deposit.rejected' => 'Deposit rejected',
         'country.capabilities_changed' => 'Country settings changed',
+        'risk_flag.cleared' => 'Fraud flag cleared',
+        'risk_flag.confirmed' => 'Fraud flag confirmed',
     ];
 
     private const array ENTITY_LABELS = [
@@ -45,6 +47,7 @@ final class AuditLogPresenter
         'withdrawal_request' => 'Payout',
         'deposit_request' => 'Deposit',
         'country' => 'Country',
+        'risk_flag' => 'Fraud flag',
     ];
 
     public static function actionLabel(string $action): string
@@ -130,6 +133,18 @@ final class AuditLogPresenter
             $code = (string) ($event->after_state['country'] ?? $event->before_state['country'] ?? '');
 
             return ['type' => $type, 'typeLabel' => $label, 'name' => $code, 'detail' => null, 'href' => null];
+        }
+
+        if ($type === 'risk_flag') {
+            $flagUser = $event->after_state['user_id'] ?? $event->before_state['user_id'] ?? null;
+
+            return [
+                'type' => $type,
+                'typeLabel' => $label,
+                'name' => $event->entity_id !== null ? '#'.$event->entity_id : null,
+                'detail' => isset($event->after_state['kind']) ? str_replace('_', ' ', (string) $event->after_state['kind']) : null,
+                'href' => is_numeric($flagUser) ? '/admin/risk/users/'.(int) $flagUser : null,
+            ];
         }
 
         // Some services suffix the key (e.g. "<id>:claim:...") so repeat

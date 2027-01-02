@@ -9,6 +9,7 @@ use App\Http\Controllers\Advertise\WorkerListController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
 use App\Http\Controllers\Earn\OfferwallController;
+use App\Http\Controllers\Earn\ProofImageController;
 use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\HelpController;
 use App\Http\Controllers\LegalAcceptanceController;
@@ -19,9 +20,11 @@ use App\Http\Controllers\Payment\NowPaymentsPayoutIpnController;
 use App\Http\Controllers\Payment\OfferwallPostbackController;
 use App\Http\Controllers\Payment\OnlineDepositReturnController;
 use App\Http\Controllers\Payment\StripeWebhookController;
+use App\Http\Controllers\PublicPageController;
 use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\NotificationPreferenceController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Support\SupportTicketController;
 use App\Http\Controllers\Wallet\TransactionHistoryController;
 use App\Http\Controllers\Wallet\WithdrawalController;
@@ -36,13 +39,9 @@ Route::get('/', function () {
     ]);
 })->name('home');
 
-Route::get('/how-it-works', function () {
-    return Inertia::render('public/how-it-works');
-})->name('how-it-works');
+Route::get('/how-it-works', [PublicPageController::class, 'howItWorks'])->name('how-it-works');
 
-Route::get('/earn', function () {
-    return Inertia::render('public/earn');
-})->name('earn');
+Route::get('/earn', [PublicPageController::class, 'earn'])->name('earn');
 
 Route::get('/advertise', [AdvertiseOverviewController::class, 'landing'])->name('advertise');
 
@@ -116,7 +115,14 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
     Route::post('/tasks/{campaign}/submissions', [TaskController::class, 'submit'])
         ->middleware('throttle:20,1')
         ->name('tasks.submit');
+    Route::post('/tasks/{campaign}/submissions/resubmit', [TaskController::class, 'resubmit'])
+        ->middleware('throttle:20,1')
+        ->name('tasks.resubmit');
     Route::get('/submissions', [MySubmissionsController::class, 'index'])->name('submissions.index');
+
+    // Screenshot proof: only the worker who sent it, the campaign's
+    // advertiser and submission moderators can open it (404 for anyone else).
+    Route::get('/proof-images/{image}', ProofImageController::class)->name('proof-images.show');
 
     // Advertise: an advertiser's own campaigns and the submissions to review.
     // Campaign and submission routes answer 404 for anyone but the owner.
@@ -158,6 +164,7 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/submissions/bulk', [SubmissionReviewController::class, 'bulk'])->middleware('throttle:20,1')->name('submissions.bulk');
         Route::post('/submissions/{submission}/approve', [SubmissionReviewController::class, 'approve'])->name('submissions.approve');
         Route::post('/submissions/{submission}/reject', [SubmissionReviewController::class, 'reject'])->name('submissions.reject');
+        Route::post('/submissions/{submission}/revise', [SubmissionReviewController::class, 'revise'])->name('submissions.revise');
     });
 
     Route::get('/withdrawals', [WithdrawalController::class, 'index'])->name('withdrawals.index');
@@ -188,6 +195,13 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         ->name('notifications.open');
     Route::get('/settings/notifications', [NotificationPreferenceController::class, 'edit'])->name('settings.notifications.edit');
     Route::patch('/settings/notifications', [NotificationPreferenceController::class, 'update'])->name('settings.notifications.update');
+
+    // Two-step login (authenticator app) and recovery codes.
+    Route::get('/settings/security', [SecurityController::class, 'show'])->name('settings.security.show');
+    Route::post('/settings/security/two-factor', [SecurityController::class, 'start'])->middleware('throttle:10,1')->name('settings.security.two-factor.start');
+    Route::post('/settings/security/two-factor/confirm', [SecurityController::class, 'confirm'])->middleware('throttle:10,1')->name('settings.security.two-factor.confirm');
+    Route::post('/settings/security/two-factor/recovery-codes', [SecurityController::class, 'regenerate'])->middleware('throttle:10,1')->name('settings.security.two-factor.recovery-codes');
+    Route::delete('/settings/security/two-factor', [SecurityController::class, 'destroy'])->middleware('throttle:10,1')->name('settings.security.two-factor.destroy');
 
     Route::get('/settings/profile', [ProfileController::class, 'edit'])->name('settings.profile.edit');
     Route::patch('/settings/profile', [ProfileController::class, 'update'])->name('settings.profile.update');

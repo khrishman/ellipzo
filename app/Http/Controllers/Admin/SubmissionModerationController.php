@@ -24,7 +24,7 @@ use Inertia\Response;
  */
 final class SubmissionModerationController extends Controller
 {
-    private const array FILTERS = ['pending', 'approved', 'rejected', 'all'];
+    private const array FILTERS = ['pending', 'revision_requested', 'approved', 'rejected', 'all'];
 
     public function __construct(
         private readonly SubmissionService $submissions,
@@ -36,10 +36,11 @@ final class SubmissionModerationController extends Controller
         $status = $request->query('status');
         $status = is_string($status) && in_array($status, self::FILTERS, true) ? $status : 'pending';
 
-        $query = CampaignSubmission::query()->with(['campaign:id,title,advertiser_id', 'worker:id,name,email', 'worker.profile:user_id,username']);
+        $query = CampaignSubmission::query()->with(['campaign:id,title,advertiser_id', 'worker:id,name,email', 'worker.profile:user_id,username', 'images:id,submission_id,position']);
 
         $query = match ($status) {
-            'pending' => $query->where('status', SubmissionStatus::Pending->value)->orderBy('created_at')->orderBy('id'),
+            'pending' => $query->where('status', SubmissionStatus::Pending->value)->orderBy('review_due_at')->orderBy('id'),
+            'revision_requested' => $query->where('status', SubmissionStatus::RevisionRequested->value)->orderBy('revision_due_at')->orderBy('id'),
             'all' => $query->orderByDesc('created_at')->orderByDesc('id'),
             default => $query->where('status', $status)->orderByDesc('reviewed_at')->orderByDesc('id'),
         };
@@ -59,6 +60,11 @@ final class SubmissionModerationController extends Controller
     public function reject(ReviewReasonRequest $request, CampaignSubmission $submission): RedirectResponse
     {
         return $this->attempt(fn () => $this->submissions->reject($request->user(), $submission, $request->string('reason')->toString()), 'submission-rejected');
+    }
+
+    public function revise(ReviewReasonRequest $request, CampaignSubmission $submission): RedirectResponse
+    {
+        return $this->attempt(fn () => $this->submissions->requestRevision($request->user(), $submission, $request->string('reason')->toString()), 'submission-sent-back');
     }
 
     /** Approve or reject many at once; SubmissionService checks each one. */

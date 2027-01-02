@@ -30,6 +30,34 @@ return [
      * A campaign keeps the rate and mode it was sent for review with, so
      * changing these only affects campaigns submitted afterwards.
      */
+    /*
+     * Review deadline. An advertiser has review_days (default_review_days
+     * unless they pick another number between min and max) to approve,
+     * reject or send back each proof. Past that, campaigns:process
+     * approves and pays it, as SproutGigs does. A proof sent back for
+     * changes gives the worker revision_days to send new proof, or it is
+     * rejected and the slot freed. An advertiser can send a proof back
+     * once.
+     */
+    'default_review_days' => (int) env('CAMPAIGN_REVIEW_DAYS', 3),
+    'min_review_days' => (int) env('CAMPAIGN_MIN_REVIEW_DAYS', 1),
+    'max_review_days' => (int) env('CAMPAIGN_MAX_REVIEW_DAYS', 14),
+    'revision_days' => (int) env('CAMPAIGN_REVISION_DAYS', 3),
+
+    /*
+     * Screenshot proof. An advertiser can require up to max_per_submission
+     * images per proof; workers may add that many even when none are
+     * required. Files are JPEG, PNG or WebP (checked from the file's own
+     * bytes), up to max_kilobytes each, stored on a private disk and only
+     * served to the worker who sent them, the campaign's advertiser and
+     * staff who moderate submissions.
+     */
+    'proof_images' => [
+        'disk' => env('CAMPAIGN_PROOF_IMAGES_DISK', 'local'),
+        'max_per_submission' => (int) env('CAMPAIGN_PROOF_IMAGES_MAX', 5),
+        'max_kilobytes' => (int) env('CAMPAIGN_PROOF_IMAGE_MAX_KB', 5120),
+    ],
+
     'platform_fee_percent' => env('CAMPAIGN_PLATFORM_FEE_PERCENT', '10'),
     'platform_fee_mode' => env('CAMPAIGN_PLATFORM_FEE_MODE', 'on_top'),
 

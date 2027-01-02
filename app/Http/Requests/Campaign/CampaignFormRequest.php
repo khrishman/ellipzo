@@ -6,6 +6,7 @@ namespace App\Http\Requests\Campaign;
 
 use App\Domain\Campaign\Data\CampaignInput;
 use App\Domain\Campaign\Enums\WorkerAudience;
+use App\Domain\Campaign\Services\ProofImageStore;
 use App\Domain\Campaign\Services\WorkerStats;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
@@ -40,6 +41,8 @@ class CampaignFormRequest extends FormRequest
             'slots' => ['required', 'integer', 'min:1', 'max:'.(int) config('campaigns.max_slots')],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after:now'],
+            'review_days' => ['nullable', 'integer', 'min:'.max(1, (int) config('campaigns.min_review_days', 1)), 'max:'.(int) config('campaigns.max_review_days', 14)],
+            'proof_images_required' => ['nullable', 'integer', 'min:0', 'max:'.ProofImageStore::maxPerSubmission()],
             'countries' => ['array', 'max:50'],
             'countries.*' => ['string', 'size:2', 'distinct', 'exists:countries,code'],
             'worker_audience' => ['nullable', Rule::enum(WorkerAudience::class)],
@@ -56,6 +59,9 @@ class CampaignFormRequest extends FormRequest
         return [
             'reward.regex' => 'Enter the reward in USD, for example 0.25.',
             'ends_at.after' => 'The end date must be in the future.',
+            'review_days.min' => 'Give yourself at least :min day to review each proof.',
+            'review_days.max' => 'The review time can be at most :max days.',
+            'proof_images_required.max' => 'You can ask for at most :max screenshots.',
         ];
     }
 
@@ -76,6 +82,8 @@ class CampaignFormRequest extends FormRequest
                 fn (mixed $code): string => strtoupper((string) $code),
                 (array) $this->input('countries', []),
             )),
+            reviewDays: $this->filled('review_days') ? $this->integer('review_days') : null,
+            proofImagesRequired: $this->filled('proof_images_required') ? $this->integer('proof_images_required') : 0,
             workerAudience: WorkerAudience::tryFrom($this->string('worker_audience')->toString()) ?? WorkerAudience::Everyone,
             minWorkerLevel: $this->integer('min_worker_level'),
             dailyLimit: $this->filled('daily_limit') ? $this->integer('daily_limit') : null,

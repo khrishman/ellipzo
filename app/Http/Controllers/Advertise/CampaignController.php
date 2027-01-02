@@ -13,6 +13,8 @@ use App\Domain\Campaign\Services\CampaignEligibility;
 use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\CampaignService;
 use App\Domain\Campaign\Services\PlatformFeePolicy;
+use App\Domain\Campaign\Services\ProofImageStore;
+use App\Domain\Campaign\Services\SubmissionService;
 use App\Domain\Campaign\Services\WorkerStats;
 use App\Domain\Wallet\Services\LedgerBalanceReader;
 use App\Domain\Wallet\Services\WalletAccountProvisioner;
@@ -91,7 +93,7 @@ final class CampaignController extends Controller
         $this->assertOwner($request->user(), $campaign);
 
         $submissions = CampaignSubmission::query()
-            ->with(['campaign:id,title', 'worker:id', 'worker.profile:user_id,username'])
+            ->with(['campaign:id,title', 'worker:id', 'worker.profile:user_id,username', 'images:id,submission_id,position'])
             ->where('campaign_id', $campaign->id)
             ->orderByRaw("case when status = 'pending' then 0 else 1 end")
             ->orderByDesc('created_at')
@@ -299,6 +301,12 @@ final class CampaignController extends Controller
             'minReward' => (string) config('campaigns.min_reward'),
             'maxReward' => (string) config('campaigns.max_reward'),
             'maxSlots' => (int) config('campaigns.max_slots'),
+            'reviewDays' => [
+                'default' => SubmissionService::reviewDays(),
+                'min' => SubmissionService::clampReviewDays(0),
+                'max' => SubmissionService::clampReviewDays(PHP_INT_MAX),
+            ],
+            'maxProofImages' => ProofImageStore::maxPerSubmission(),
             'levels' => WorkerStats::levelOptions(),
             'platformFee' => [
                 'basisPoints' => $fee->basisPoints,

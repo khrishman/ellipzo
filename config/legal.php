@@ -28,7 +28,7 @@ return [
         ],
         'privacy' => [
             'title' => 'Privacy Policy',
-            'version' => '2026-12-29',
+            'version' => '2027-01-02',
             'published' => true,
         ],
     ],

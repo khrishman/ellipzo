@@ -37,9 +37,9 @@ test('a legal document slug is never treated as a filesystem path', function () 
 test('both legal documents ship published at the current version', function () {
     $shipped = require config_path('legal.php');
 
-    foreach (['terms', 'privacy'] as $slug) {
+    foreach (['terms' => '2026-12-29', 'privacy' => '2027-01-02'] as $slug => $version) {
         expect($shipped['documents'][$slug]['published'])->toBeTrue()
-            ->and($shipped['documents'][$slug]['version'])->toBe('2026-12-29');
+            ->and($shipped['documents'][$slug]['version'])->toBe($version);
     }
 });
 

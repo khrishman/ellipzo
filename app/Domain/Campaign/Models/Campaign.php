@@ -31,6 +31,8 @@ use Illuminate\Support\Carbon;
  * @property string $instructions
  * @property string $proof_instructions
  * @property string|null $task_url
+ * @property int $review_days
+ * @property int $proof_images_required
  * @property int $reward_atomic
  * @property int $platform_fee_bps
  * @property PlatformFeeMode $platform_fee_mode
@@ -61,6 +63,8 @@ class Campaign extends Model
     {
         return [
             'reward_atomic' => 'integer',
+            'review_days' => 'integer',
+            'proof_images_required' => 'integer',
             'platform_fee_bps' => 'integer',
             'platform_fee_mode' => PlatformFeeMode::class,
             'platform_fee_atomic' => 'integer',

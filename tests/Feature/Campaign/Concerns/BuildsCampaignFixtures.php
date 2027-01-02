@@ -87,6 +87,8 @@ trait BuildsCampaignFixtures
         string $title = 'Follow our page',
         ?Carbon $startsAt = null,
         ?Carbon $endsAt = null,
+        ?int $reviewDays = null,
+        int $proofImagesRequired = 0,
     ): CampaignInput {
         return new CampaignInput(
             title: $title,
@@ -98,6 +100,8 @@ trait BuildsCampaignFixtures
             startsAt: $startsAt,
             endsAt: $endsAt,
             countryCodes: $countries,
+            reviewDays: $reviewDays,
+            proofImagesRequired: $proofImagesRequired,
         );
     }
 

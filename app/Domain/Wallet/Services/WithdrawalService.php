@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Services;
 
 use App\Domain\Notification\Services\Notifier;
+use App\Domain\Risk\Enums\RiskFlagKind;
+use App\Domain\Risk\Services\RiskFlagService;
 use App\Domain\Shared\Exceptions\MoneyExceptionInterface;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
@@ -59,6 +61,12 @@ final class WithdrawalService
 
     private const string AUDIT_ENTITY_TYPE = 'withdrawal_request';
 
+    /**
+     * Shown to the user when a fraud flag pauses their withdrawal. It says
+     * nothing about which check matched, on purpose.
+     */
+    public const string ACCOUNT_REVIEW_REASON = 'Our team is checking your account before this can be paid.';
+
     public function __construct(
         private readonly LedgerPostingEngine $ledgerPostingEngine,
         private readonly WalletAccountProvisioner $walletAccountProvisioner,
@@ -68,6 +76,7 @@ final class WithdrawalService
         private readonly PayoutAccountFingerprint $fingerprint,
         private readonly Notifier $notifier,
         private readonly DepositMethodRegistry $depositMethods,
+        private readonly RiskFlagService $riskFlags,
     ) {}
 
     // ---------------------------------------------------------------
@@ -179,9 +188,25 @@ final class WithdrawalService
                 $sharedWith = $this->recordPayoutAccount($user, $method, $destination);
 
                 if ($sharedWith !== []) {
+                    // Listed on the staff Risk page too. Raised before the
+                    // hold below so a configured account hold can't
+                    // overwrite this more specific reason.
+                    $this->riskFlags->raise(
+                        $user,
+                        RiskFlagKind::SharedPayoutAccount,
+                        ['payout_method' => $method->label],
+                        $sharedWith,
+                        array_map(fn (int $id): string => 'user:'.$id, $sharedWith),
+                    );
+
                     $withdrawal->review_reason = self::sharedAccountReason($method, count($sharedWith));
                     $withdrawal->review_flagged_at = Carbon::now();
+                    $withdrawal->review_cleared_by = null;
+                    $withdrawal->review_cleared_at = null;
                     $this->holdOtherOpenWithdrawals($method, $destination, $sharedWith);
+                } elseif ($this->riskFlags->hasOpenHold($user)) {
+                    $withdrawal->review_reason = self::ACCOUNT_REVIEW_REASON;
+                    $withdrawal->review_flagged_at = Carbon::now();
                 }
 
                 $withdrawal->save();
@@ -500,6 +525,14 @@ final class WithdrawalService
                 throw WithdrawalException::because(WithdrawalErrorCode::NotHeldForReview);
             }
 
+            // A fraud-flag hold is lifted by reviewing the flags, so the
+            // decision and its note live in one place.
+            if ($locked->review_reason === self::ACCOUNT_REVIEW_REASON
+                && $this->riskFlags->hasOpenHold($locked->user()->firstOrFail())
+            ) {
+                throw WithdrawalException::because(WithdrawalErrorCode::OpenRiskFlags);
+            }
+
             $before = $this->auditState($locked);
 
             $locked->review_cleared_by = $staff->id;
@@ -516,6 +549,84 @@ final class WithdrawalService
             );
 
             return $locked;
+        });
+    }
+
+    // ---------------------------------------------------------------
+    // Fraud-flag holds (called by RiskFlagService)
+    // ---------------------------------------------------------------
+
+    /**
+     * Pauses the user's open withdrawal because a fraud flag that holds
+     * withdrawals was raised. A withdrawal already held (for a shared
+     * payout account, say) keeps its more specific reason.
+     */
+    public function holdForAccountReview(User $user): void
+    {
+        DB::transaction(function () use ($user): void {
+            WithdrawalWriteContext::run(function () use ($user): void {
+                $open = WithdrawalRequest::query()
+                    ->where('user_id', $user->id)
+                    ->whereIn('status', [WithdrawalStatus::Pending->value, WithdrawalStatus::Processing->value])
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($open as $withdrawal) {
+                    if ($withdrawal->isHeldForReview()) {
+                        continue;
+                    }
+
+                    $withdrawal->review_reason = self::ACCOUNT_REVIEW_REASON;
+                    $withdrawal->review_flagged_at = Carbon::now();
+                    $withdrawal->review_cleared_by = null;
+                    $withdrawal->review_cleared_at = null;
+                    $withdrawal->save();
+
+                    $this->notifier->withdrawalHeld($withdrawal);
+                }
+            });
+        });
+    }
+
+    /**
+     * Lifts fraud-flag holds once staff have cleared the account's last
+     * flag that holds withdrawals. Holds with any other reason stay.
+     */
+    public function releaseAccountReviewHold(User $staff, User $user, string $note): void
+    {
+        if ($staff->id === $user->id) {
+            throw WithdrawalException::because(WithdrawalErrorCode::SelfProcessing);
+        }
+
+        DB::transaction(function () use ($staff, $user, $note): void {
+            WithdrawalWriteContext::run(function () use ($staff, $user, $note): void {
+                $held = WithdrawalRequest::query()
+                    ->where('user_id', $user->id)
+                    ->whereIn('status', [WithdrawalStatus::Pending->value, WithdrawalStatus::Processing->value])
+                    ->where('review_reason', self::ACCOUNT_REVIEW_REASON)
+                    ->whereNull('review_cleared_at')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($held as $withdrawal) {
+                    $before = $this->auditState($withdrawal);
+
+                    $withdrawal->review_cleared_by = $staff->id;
+                    $withdrawal->review_cleared_at = Carbon::now();
+                    $withdrawal->save();
+
+                    $this->audit(
+                        $staff,
+                        'withdrawal.review_cleared',
+                        $withdrawal,
+                        $before,
+                        mb_substr('Fraud flags cleared: '.$note, 0, 255),
+                        entityKey: $withdrawal->id.':review_cleared:'.$withdrawal->review_cleared_at->getTimestampMs(),
+                    );
+                }
+            });
         });
     }
 

@@ -28,7 +28,7 @@ class RolePermissionSeeder extends Seeder
 {
     private const GUARD = 'web';
 
-    /** Permissions Task 9/10/2.5.1/2.8, campaigns, the withdrawal queue, the deposit queue, support and the admin panel (users, settings, audit) actually enforce. */
+    /** Permissions Task 9/10/2.5.1/2.8, campaigns, the withdrawal queue, the deposit queue, support, the admin panel (users, settings, audit) and fraud review actually enforce. */
     private const ACTIVE_PERMISSIONS = [
         'admin.overview.view',
         'staff.view',
@@ -48,6 +48,7 @@ class RolePermissionSeeder extends Seeder
         'support.respond',
         'users.view',
         'settings.manage',
+        'risk.review',
     ];
 
     /** Referenced by prd.md/Architecture.md/admin-nav.tsx; not yet enforced anywhere. */
@@ -66,13 +67,14 @@ class RolePermissionSeeder extends Seeder
             'users.view', 'users.limit', 'users.status.manage', 'campaigns.moderate', 'submissions.moderate',
             'disputes.resolve', 'deposits.review', 'deposits.approve', 'withdrawals.review',
             'withdrawals.approve', 'ledger.adjust', 'ledger.view', 'ledger.audit.view', 'settings.manage', 'support.view', 'support.respond',
+            'risk.review',
         ],
         'moderator' => [
             'admin.overview.view', 'campaigns.moderate', 'submissions.moderate', 'disputes.resolve',
         ],
         'finance-operator' => [
             'admin.overview.view', 'deposits.review', 'deposits.approve', 'withdrawals.review',
-            'withdrawals.approve', 'ledger.adjust', 'ledger.view', 'ledger.audit.view',
+            'withdrawals.approve', 'ledger.adjust', 'ledger.view', 'ledger.audit.view', 'risk.review',
         ],
         'support-agent' => [
             'admin.overview.view', 'support.view', 'support.respond',

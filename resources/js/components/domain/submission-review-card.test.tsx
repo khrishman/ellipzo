@@ -26,7 +26,14 @@ const SUBMISSION: ReviewSubmission = {
     submittedAt: '2026-12-27T05:00:00+00:00',
     reviewedAt: null,
     rejectionReason: null,
+    reviewDueAt: '2026-12-30T05:00:00+00:00',
+    autoApproved: false,
+    revisionNote: null,
+    revisionDueAt: null,
+    resubmittedAt: null,
+    images: [],
     canReview: true,
+    canRevise: true,
 };
 
 describe('SubmissionReviewCard', () => {
@@ -68,5 +75,61 @@ describe('SubmissionReviewCard', () => {
 
         expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
         expect(screen.getByText('Reason: Wrong account')).toBeInTheDocument();
+    });
+
+    it('shows the review deadline and the screenshots', () => {
+        render(
+            <SubmissionReviewCard
+                submission={{ ...SUBMISSION, images: [{ id: 'img1', url: '/proof-images/img1' }] }}
+                actionBase="/advertise/submissions"
+            />,
+        );
+
+        expect(screen.getByText(/or it is approved and paid automatically/)).toBeInTheDocument();
+        expect(screen.getByRole('img', { name: 'Screenshot 1' })).toHaveAttribute('src', '/proof-images/img1');
+    });
+
+    it('sends a proof back with a note', async () => {
+        render(<SubmissionReviewCard submission={SUBMISSION} actionBase="/advertise/submissions" />);
+
+        await userEvent.click(screen.getByRole('button', { name: 'Ask for changes' }));
+        await userEvent.type(screen.getByLabelText(/what should the worker change/i), 'Show the follow button');
+        await userEvent.click(screen.getByRole('button', { name: 'Send back to fix' }));
+
+        expect(mockPost).toHaveBeenCalledWith('/advertise/submissions/01jsub/revise', { reason: 'Show the follow button' }, expect.any(Object));
+    });
+
+    it('offers no second revision', () => {
+        render(<SubmissionReviewCard submission={{ ...SUBMISSION, canRevise: false }} actionBase="/advertise/submissions" />);
+
+        expect(screen.queryByRole('button', { name: 'Ask for changes' })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
+    });
+
+    it('says when a proof was sent back or approved automatically', () => {
+        const { rerender } = render(
+            <SubmissionReviewCard
+                submission={{
+                    ...SUBMISSION,
+                    status: 'revision_requested',
+                    statusLabel: 'Changes requested',
+                    canReview: false,
+                    canRevise: false,
+                    revisionNote: 'Blurry screenshot',
+                }}
+                actionBase="/advertise/submissions"
+            />,
+        );
+
+        expect(screen.getByText(/Sent back to the worker: Blurry screenshot/)).toBeInTheDocument();
+
+        rerender(
+            <SubmissionReviewCard
+                submission={{ ...SUBMISSION, status: 'approved', statusLabel: 'Approved', canReview: false, canRevise: false, autoApproved: true }}
+                actionBase="/advertise/submissions"
+            />,
+        );
+
+        expect(screen.getByText('Approved automatically after the review deadline.')).toBeInTheDocument();
     });
 });

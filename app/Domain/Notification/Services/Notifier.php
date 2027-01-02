@@ -48,14 +48,15 @@ final class Notifier
         $amount = self::usd($submission->workerAmount());
         $workerId = $submission->worker_id;
         $availableAt = $submission->available_at;
+        $how = $submission->auto_approved ? ' because the advertiser did not review it in time' : '';
 
-        $this->send($workerId, function (User $worker) use ($title, $amount, $availableAt): EllipzoNotification {
+        $this->send($workerId, function (User $worker) use ($title, $amount, $availableAt, $how): EllipzoNotification {
             $when = $availableAt !== null ? ' on '.self::date($availableAt, $worker) : ' after its hold period';
 
             return new EllipzoNotification(
                 NotificationType::SubmissionApproved,
                 "Task approved: {$title}",
-                "Your proof for \"{$title}\" was approved. {$amount} will be ready to withdraw{$when}.",
+                "Your proof for \"{$title}\" was approved{$how}. {$amount} will be ready to withdraw{$when}.",
                 '/submissions',
             );
         });
@@ -73,6 +74,25 @@ final class Notifier
             detail: $submission->rejection_reason !== null ? 'Reason: '.$submission->rejection_reason : null,
             mailHint: 'You can see the reason on your Submissions page.',
         ));
+    }
+
+    public function submissionRevisionRequested(CampaignSubmission $submission, Campaign $campaign): void
+    {
+        $title = $campaign->title;
+        $dueAt = $submission->revision_due_at;
+
+        $this->send($submission->worker_id, function (User $worker) use ($title, $dueAt, $submission): EllipzoNotification {
+            $by = $dueAt !== null ? ' by '.self::date($dueAt, $worker) : '';
+
+            return new EllipzoNotification(
+                NotificationType::SubmissionRevisionRequested,
+                "Changes asked for: {$title}",
+                "The advertiser asked you to change your proof for \"{$title}\". Send new proof{$by} to keep your place.",
+                '/submissions',
+                detail: $submission->revision_note !== null ? 'What to change: '.$submission->revision_note : null,
+                mailHint: 'You can see what to change on your Submissions page.',
+            );
+        });
     }
 
     /**

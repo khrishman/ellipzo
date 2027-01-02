@@ -41,6 +41,7 @@ enum WithdrawalErrorCode: string
     case ProviderCodeRejected = 'provider_code_rejected';
     case ProviderStillSending = 'provider_still_sending';
     case NothingToSend = 'nothing_to_send';
+    case OpenRiskFlags = 'open_risk_flags';
 
     public function message(): string
     {
@@ -75,6 +76,7 @@ enum WithdrawalErrorCode: string
             self::ProviderCodeRejected => 'The payout provider did not accept that code. Check the code in your 2FA app or email and try again.',
             self::ProviderStillSending => 'The payout provider may still send this payout. Check its dashboard, and try again once it shows the payout as failed or cancelled.',
             self::NothingToSend => 'None of the chosen withdrawals can be sent automatically right now.',
+            self::OpenRiskFlags => 'This account has fraud flags waiting for review. Clear or confirm them on the Risk page first.',
         };
     }
 }

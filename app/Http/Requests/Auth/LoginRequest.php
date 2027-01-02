@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Auth;
 
+use App\Models\User;
+use Illuminate\Auth\Events\Attempting;
+use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Facades\Auth;
@@ -48,15 +51,26 @@ class LoginRequest extends FormRequest
     }
 
     /**
-     * Attempt to authenticate the request's credentials.
+     * Check the request's credentials and return the account, without
+     * signing in yet: an account with two-step login still has to enter
+     * its code (see AuthenticatedSessionController).
      *
      * @throws ValidationException
      */
-    public function authenticate(): void
+    public function authenticate(): User
     {
         $this->ensureIsNotRateLimited();
 
-        if (! Auth::attempt($this->only('email', 'password'), $this->boolean('remember'))) {
+        $credentials = $this->only('email', 'password');
+        $guard = Auth::guard('web');
+        $provider = $guard->getProvider();
+
+        event(new Attempting('web', $credentials, $this->boolean('remember')));
+
+        $user = $provider->retrieveByCredentials(['email' => $credentials['email']]);
+
+        if (! $user instanceof User || ! $provider->validateCredentials($user, $credentials)) {
+            event(new Failed('web', $user, $credentials));
             RateLimiter::hit($this->throttleKey());
 
             throw ValidationException::withMessages([
@@ -64,7 +78,11 @@ class LoginRequest extends FormRequest
             ]);
         }
 
+        $provider->rehashPasswordIfRequired($user, $credentials);
+
         RateLimiter::clear($this->throttleKey());
+
+        return $user;
     }
 
     /**

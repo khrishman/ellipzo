@@ -64,8 +64,8 @@ function sections(facts: HelpProps['facts']): { title: string; questions: Questi
                             <Link href="/withdrawals" className="focus-ring rounded-sm text-brand-700 underline">
                                 Withdrawals
                             </Link>
-                            , choose eSewa or Khalti and enter your wallet number. The minimum is ${trimUsd(facts.payoutMinimumUsd)}. Our team sends
-                            the money and we let you know when it is paid.
+                            , choose a payout method (eSewa or Khalti in Nepal, USDT or USDC elsewhere) and enter your wallet number or address. The
+                            minimum is ${trimUsd(facts.payoutMinimumUsd)}. Our team sends the money and we let you know when it is paid.
                         </>
                     ),
                 },
