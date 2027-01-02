@@ -65,6 +65,10 @@ class GoogleAuthController extends Controller
             ->first();
 
         if ($identity !== null) {
+            if ($identity->user->hasTwoFactorEnabled()) {
+                return TwoFactorChallengeController::start($request, $identity->user, false);
+            }
+
             Auth::login($identity->user);
             $request->session()->regenerate();
 

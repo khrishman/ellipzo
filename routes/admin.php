@@ -8,6 +8,7 @@ use App\Http\Controllers\Admin\DepositQueueController;
 use App\Http\Controllers\Admin\PayoutQueueController;
 use App\Http\Controllers\Admin\PlatformSettingsController;
 use App\Http\Controllers\Admin\ReferralAdminController;
+use App\Http\Controllers\Admin\RiskReviewController;
 use App\Http\Controllers\Admin\StaffAccessController;
 use App\Http\Controllers\Admin\SubmissionModerationController;
 use App\Http\Controllers\Admin\SupportQueueController;
@@ -21,7 +22,9 @@ use Illuminate\Support\Facades\Route;
 // suspended/closed staff member is blocked by 'account.protected' before
 // 'verified' or any permission check ever runs, regardless of what
 // Spatie permissions they still hold.
-Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->name('admin.')->group(function () {
+// 'staff.two_factor' only sends staff without two-step login to
+// Settings > Security, and only while TWO_FACTOR_REQUIRED_FOR_STAFF is on.
+Route::middleware(['auth', 'account.protected', 'verified', 'staff.two_factor'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/', [AdminOverviewController::class, 'show'])
         ->middleware('permission:admin.overview.view')
         ->name('overview');
@@ -189,6 +192,24 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::put('/settings/countries/{country}', [PlatformSettingsController::class, 'updateCountry'])
         ->middleware(['permission:settings.manage', 'throttle:60,1'])
         ->name('settings.countries.update');
+
+    // Fraud flags: risk.review to see and review them, re-checked by
+    // RiskFlagService, which writes an audit event for every review.
+    Route::get('/risk', [RiskReviewController::class, 'index'])
+        ->middleware('permission:risk.review')
+        ->name('risk.index');
+
+    Route::get('/risk/users/{user}', [RiskReviewController::class, 'show'])
+        ->middleware('permission:risk.review')
+        ->name('risk.show');
+
+    Route::post('/risk/flags/{riskFlag}/clear', [RiskReviewController::class, 'clear'])
+        ->middleware(['permission:risk.review', 'throttle:60,1'])
+        ->name('risk.flags.clear');
+
+    Route::post('/risk/flags/{riskFlag}/confirm', [RiskReviewController::class, 'confirm'])
+        ->middleware(['permission:risk.review', 'throttle:60,1'])
+        ->name('risk.flags.confirm');
 
     // Audit log: read-only, audit.view.
     Route::get('/audit', [AuditLogController::class, 'index'])

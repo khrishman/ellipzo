@@ -34,7 +34,7 @@ const adminNavItems: NavItem[] = [
     { label: 'Submissions', href: '/admin/submissions', icon: SquareCheck, requiredPermission: 'submissions.moderate' },
     { label: 'Disputes', href: '/admin/disputes', icon: Gavel, requiredPermission: 'disputes.resolve', implemented: false },
     { label: 'Finance', href: '/admin/finance', icon: Wallet, requiredPermission: 'deposits.review', implemented: false },
-    { label: 'Risk', href: '/admin/risk', icon: ShieldAlert, requiredPermission: 'risk.review', implemented: false },
+    { label: 'Risk', href: '/admin/risk', icon: ShieldAlert, requiredPermission: 'risk.review' },
     { label: 'Support', href: '/admin/support', icon: LifeBuoy, requiredPermission: 'support.view' },
     { label: 'Providers', href: '/admin/providers', icon: Plug, requiredPermission: 'settings.manage', implemented: false },
     { label: 'Reports', href: '/admin/reports', icon: FileBarChart, requiredPermission: 'audit.view', implemented: false },

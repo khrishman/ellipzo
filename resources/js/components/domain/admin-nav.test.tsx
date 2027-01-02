@@ -106,4 +106,10 @@ describe('AdminNav', () => {
         expect(screen.getByRole('link', { name: /campaigns/i })).toHaveAttribute('href', '/admin/campaigns');
         expect(screen.getByRole('link', { name: /submissions/i })).toHaveAttribute('href', '/admin/submissions');
     });
+
+    it('renders Risk as a real link for staff with risk.review', () => {
+        render(<AdminNav permissions={['risk.review']} />);
+
+        expect(screen.getByRole('link', { name: /^risk$/i })).toHaveAttribute('href', '/admin/risk');
+    });
 });

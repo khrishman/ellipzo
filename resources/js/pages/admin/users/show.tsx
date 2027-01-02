@@ -92,6 +92,8 @@ export interface AdminUserShowProps {
         viewSupport: boolean;
         manageStaff: boolean;
     };
+    /** Present only for staff with risk.review. */
+    risk?: { openFlags: number } | null;
 }
 
 const statusTone: Record<string, string> = { active: 'active', limited: 'pending', suspended: 'rejected', closed: 'ended' };
@@ -379,6 +381,7 @@ export default function AdminUserShow(props: AdminUserShowProps) {
         statusOptions,
         adjustableAccounts,
         can,
+        risk,
     } = props;
 
     return (
@@ -430,6 +433,20 @@ export default function AdminUserShow(props: AdminUserShowProps) {
                             <dd className="inline">{user.referralCode ?? 'None yet'}</dd>
                         </div>
                     </dl>
+                    {risk && (
+                        <Link
+                            href={`/admin/risk/users/${user.id}`}
+                            className={
+                                risk.openFlags > 0
+                                    ? 'focus-ring text-body-sm block rounded-md border border-warning-border bg-warning-bg p-3 text-warning-text hover:underline'
+                                    : 'focus-ring text-body-sm inline-block text-brand-700 hover:underline'
+                            }
+                        >
+                            {risk.openFlags > 0
+                                ? `${risk.openFlags} fraud ${risk.openFlags === 1 ? 'flag needs' : 'flags need'} review. Open the Risk page →`
+                                : 'Fraud checks for this account →'}
+                        </Link>
+                    )}
                     {can.manageStaff && !user.isSelf && (
                         <Link href="/admin/staff-access" className="focus-ring text-body-sm inline-block text-brand-700 hover:underline">
                             Change staff role →

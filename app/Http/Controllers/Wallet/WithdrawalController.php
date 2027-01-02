@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Wallet;
 
+use App\Domain\Risk\Enums\RiskEvent;
+use App\Domain\Risk\Services\RiskSignalRecorder;
 use App\Domain\Wallet\Enums\WithdrawalErrorCode;
 use App\Domain\Wallet\Exceptions\WithdrawalException;
 use App\Domain\Wallet\Models\WithdrawalRequest;
@@ -45,6 +47,9 @@ final class WithdrawalController extends Controller
         } catch (WithdrawalException $exception) {
             return back()->withErrors([self::fieldFor($exception->reason) => $exception->getMessage()])->withInput();
         }
+
+        // After the request exists, so a flag raised now also pauses it.
+        app(RiskSignalRecorder::class)->record($request->user(), RiskEvent::WithdrawalRequested, $request);
 
         return redirect()->route('withdrawals.index')->with('status', 'withdrawal-requested');
     }
