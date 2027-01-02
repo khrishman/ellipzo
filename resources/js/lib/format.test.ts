@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { campaignCostPreview, localInputToIso } from './format';
+import { campaignCostPreview, exceedsBalance, localInputToIso, topUpCost } from './format';
 
 const ON_TOP = { basisPoints: 1000, percent: '10.00', mode: 'on_top' as const };
 const FROM_REWARD = { basisPoints: 1000, percent: '10.00', mode: 'from_reward' as const };
@@ -43,5 +43,27 @@ describe('localInputToIso', () => {
 
     it('converts a local date-time to a UTC ISO string', () => {
         expect(localInputToIso('2027-01-02T03:04')).toBe(new Date('2027-01-02T03:04').toISOString());
+    });
+});
+
+describe('topUpCost', () => {
+    const costPerTask = { atomic: '1100000', formatted: '1.10', currency: 'USD' };
+
+    it('multiplies the cost per slot', () => {
+        expect(topUpCost(costPerTask, '3')).toBe('3.30');
+    });
+
+    it('waits for a whole number', () => {
+        expect(topUpCost(costPerTask, '2.5')).toBeNull();
+        expect(topUpCost(costPerTask, '')).toBeNull();
+    });
+});
+
+describe('exceedsBalance', () => {
+    const available = { atomic: '5000000', formatted: '5.00', currency: 'USD' };
+
+    it('compares against the available balance to the micro-dollar', () => {
+        expect(exceedsBalance('5.00', available)).toBe(false);
+        expect(exceedsBalance('5.000001', available)).toBe(true);
     });
 });

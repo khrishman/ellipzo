@@ -123,6 +123,13 @@ export default function AdminCampaignShow({ campaign, advertiserBalance, balance
                             {campaign.countries.length === 0 ? 'All open countries' : campaign.countries.map((c) => c.code).join(', ')}
                         </dd>
                     </div>
+                    <div>
+                        <dt className="text-caption text-neutral-500">Who can do it</dt>
+                        <dd className="text-body-sm text-neutral-900">
+                            {campaign.workerAudienceLabel}
+                            {campaign.minWorkerLevel > 0 ? `, level ${campaign.minWorkerLevel} and up` : ''}
+                        </dd>
+                    </div>
                 </dl>
 
                 <section className="space-y-2 rounded-lg border border-neutral-200 bg-white p-6">

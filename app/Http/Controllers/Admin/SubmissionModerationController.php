@@ -44,7 +44,7 @@ final class SubmissionModerationController extends Controller
         };
 
         return Inertia::render('admin/submissions/index', [
-            'submissions' => $query->limit(100)->get()->map(fn (CampaignSubmission $s): array => $this->presenter->reviewSubmission($s, asStaff: true))->values()->all(),
+            'submissions' => $this->presenter->reviewSubmissions($query->limit(100)->get(), asStaff: true),
             'filter' => $status,
             'filters' => self::FILTERS,
         ]);

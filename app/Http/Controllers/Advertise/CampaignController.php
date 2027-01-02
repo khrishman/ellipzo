@@ -12,10 +12,12 @@ use App\Domain\Campaign\Services\CampaignEligibility;
 use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\CampaignService;
 use App\Domain\Campaign\Services\PlatformFeePolicy;
+use App\Domain\Campaign\Services\WorkerStats;
 use App\Domain\Wallet\Services\LedgerBalanceReader;
 use App\Domain\Wallet\Services\WalletAccountProvisioner;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Campaign\CampaignFormRequest;
+use App\Http\Requests\Campaign\LiveCampaignRequest;
 use App\Models\CountryCapability;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -97,7 +99,7 @@ final class CampaignController extends Controller
         return Inertia::render('advertise/campaigns/show', [
             'campaign' => $this->presenter->campaignDetail($campaign),
             'actions' => $this->presenter->ownerActions($campaign),
-            'submissions' => $submissions->map(fn (CampaignSubmission $s): array => $this->presenter->reviewSubmission($s, asStaff: false))->values()->all(),
+            'submissions' => $this->presenter->reviewSubmissions($submissions, asStaff: false, advertiserId: $request->user()->id),
         ]);
     }
 
@@ -118,6 +120,58 @@ final class CampaignController extends Controller
         $this->assertOwner($request->user(), $campaign);
 
         return $this->attempt(fn () => $this->campaigns->update($request->user(), $campaign, $request->toInput()), $campaign, 'campaign-updated');
+    }
+
+    /** Add slots, move the end date, or change who may do a live campaign. */
+    public function editLive(Request $request, Campaign $campaign): Response|RedirectResponse
+    {
+        $user = $request->user();
+        $this->assertOwner($user, $campaign);
+
+        if (! $campaign->isLive()) {
+            return redirect()->route('advertise.campaigns.show', $campaign);
+        }
+
+        return Inertia::render('advertise/campaigns/live', [
+            'campaign' => $this->presenter->campaignDetail($campaign),
+            'values' => $this->presenter->liveFormValues($campaign),
+            'balances' => $this->advertisingBalances($user),
+            'countryOptions' => $this->countryOptions(),
+            'limits' => [
+                'maxTopUpSlots' => min(
+                    (int) config('campaigns.max_top_up_slots', 10000),
+                    max(0, (int) config('campaigns.max_slots') - $campaign->slots),
+                ),
+                'levels' => WorkerStats::levelOptions(),
+            ],
+        ]);
+    }
+
+    public function updateLive(LiveCampaignRequest $request, Campaign $campaign): RedirectResponse
+    {
+        $this->assertOwner($request->user(), $campaign);
+
+        try {
+            $this->campaigns->changeLive($request->user(), $campaign, $request->toChanges());
+        } catch (CampaignException $exception) {
+            return back()->withErrors(['campaign' => $exception->getMessage()])->withInput();
+        }
+
+        return redirect()->route('advertise.campaigns.show', $campaign)->with('status', 'campaign-changed');
+    }
+
+    /** Copy a campaign into a new draft, to run it again. */
+    public function duplicate(Request $request, Campaign $campaign): RedirectResponse
+    {
+        $this->assertOwner($request->user(), $campaign);
+
+        try {
+            $copy = $this->campaigns->duplicate($request->user(), $campaign);
+        } catch (CampaignException $exception) {
+            return back()->withErrors(['campaign' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('advertise.campaigns.edit', $copy)->with('status', 'campaign-duplicated');
     }
 
     public function submit(Request $request, Campaign $campaign): RedirectResponse
@@ -205,6 +259,7 @@ final class CampaignController extends Controller
             'minReward' => (string) config('campaigns.min_reward'),
             'maxReward' => (string) config('campaigns.max_reward'),
             'maxSlots' => (int) config('campaigns.max_slots'),
+            'levels' => WorkerStats::levelOptions(),
             'platformFee' => [
                 'basisPoints' => $fee->basisPoints,
                 'percent' => $fee->percent(),

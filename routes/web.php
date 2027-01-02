@@ -5,6 +5,7 @@ use App\Http\Controllers\Advertise\AdvertiseOverviewController;
 use App\Http\Controllers\Advertise\CampaignController;
 use App\Http\Controllers\Advertise\DepositController;
 use App\Http\Controllers\Advertise\SubmissionReviewController;
+use App\Http\Controllers\Advertise\WorkerListController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
 use App\Http\Controllers\Earn\TaskController;
@@ -106,6 +107,15 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
         Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
         Route::post('/campaigns/{campaign}/finish', [CampaignController::class, 'finish'])->name('campaigns.finish');
+        Route::get('/campaigns/{campaign}/change', [CampaignController::class, 'editLive'])->name('campaigns.live.edit');
+        Route::patch('/campaigns/{campaign}/live', [CampaignController::class, 'updateLive'])->middleware('throttle:20,1')->name('campaigns.live.update');
+        Route::post('/campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate'])->middleware('throttle:20,1')->name('campaigns.duplicate');
+
+        // Workers: an advertiser's blocked and favourite workers, added
+        // from a submission to one of their own campaigns.
+        Route::get('/workers', [WorkerListController::class, 'index'])->name('workers.index');
+        Route::post('/submissions/{submission}/worker-list', [WorkerListController::class, 'store'])->middleware('throttle:60,1')->name('workers.store');
+        Route::delete('/workers/{entry}', [WorkerListController::class, 'destroy'])->name('workers.destroy');
 
         // Funds: add money online (eSewa / Khalti checkout) or by manual
         // deposit (staff confirm it), and see deposit history. Deposit

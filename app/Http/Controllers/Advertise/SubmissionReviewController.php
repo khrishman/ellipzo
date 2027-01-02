@@ -40,7 +40,7 @@ final class SubmissionReviewController extends Controller
             ->get();
 
         return Inertia::render('advertise/reviews/index', [
-            'submissions' => $pending->map(fn (CampaignSubmission $s): array => $this->presenter->reviewSubmission($s, asStaff: false))->values()->all(),
+            'submissions' => $this->presenter->reviewSubmissions($pending, asStaff: false, advertiserId: $request->user()->id),
         ]);
     }
 

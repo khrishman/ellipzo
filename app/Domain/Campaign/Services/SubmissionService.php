@@ -30,7 +30,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Fraud guards: one submission per worker per campaign (checked, and
  * enforced by a unique key), slots are claimed under the campaign lock so
- * they can't be oversold, an advertiser can't do their own tasks, and
+ * they can't be oversold, an advertiser can't do their own tasks, workers
+ * the advertiser blocked (or below the campaign's level) can't submit, and
  * nobody can review their own submission. Staff can't moderate tasks of
  * a campaign they own (they review those as its advertiser instead).
  */
@@ -46,6 +47,7 @@ final class SubmissionService
         private readonly CampaignService $campaigns,
         private readonly ReferralCommissions $referralCommissions,
         private readonly Notifier $notifier,
+        private readonly WorkerListService $workerLists,
     ) {}
 
     public function submit(User $worker, Campaign $campaign, string $proofText, ?string $proofUrl): CampaignSubmission
@@ -72,6 +74,12 @@ final class SubmissionService
 
                 if (! $this->targetsCountry($locked, $countryCode)) {
                     throw CampaignException::because(CampaignErrorCode::CountryNotTargeted);
+                }
+
+                $audienceProblem = $this->workerLists->problemFor($locked, $worker);
+
+                if ($audienceProblem !== null) {
+                    throw CampaignException::because($audienceProblem);
                 }
 
                 if (CampaignSubmission::query()->where('campaign_id', $locked->id)->where('worker_id', $worker->id)->exists()) {

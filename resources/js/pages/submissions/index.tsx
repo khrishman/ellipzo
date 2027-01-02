@@ -4,14 +4,44 @@ import type { ReactElement, ReactNode } from 'react';
 import { StatusPill } from '@/components/domain/status-pill';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { MoneyAmount, WorkerSubmission } from '@/types/campaigns';
+import type { MoneyAmount, WorkerLevelRule, WorkerSubmission } from '@/types/campaigns';
+
+interface OwnWorkerStats {
+    approved: number;
+    rejected: number;
+    pending: number;
+    approvalRate: number | null;
+    level: number;
+    nextLevel: WorkerLevelRule | null;
+}
 
 interface SubmissionsProps {
     balances: { pending: MoneyAmount; available: MoneyAmount };
+    stats?: OwnWorkerStats;
+    levels?: WorkerLevelRule[];
     submissions: WorkerSubmission[];
 }
 
-export default function Submissions({ balances, submissions }: SubmissionsProps) {
+function nextLevelText(stats: OwnWorkerStats): string {
+    if (!stats.nextLevel) {
+        return 'You are at the top level.';
+    }
+
+    const needed = Math.max(0, stats.nextLevel.approved - stats.approved);
+    const parts = [];
+
+    if (needed > 0) {
+        parts.push(`${needed} more approved ${needed === 1 ? 'task' : 'tasks'}`);
+    }
+
+    if (stats.approvalRate === null || stats.approvalRate < stats.nextLevel.approvalRate) {
+        parts.push(`at least ${stats.nextLevel.approvalRate}% of your tasks approved`);
+    }
+
+    return `Level ${stats.nextLevel.level} needs ${parts.join(' and ')}.`;
+}
+
+export default function Submissions({ balances, stats, submissions }: SubmissionsProps) {
     return (
         <>
             <Head title="Submissions" />
@@ -34,6 +64,18 @@ export default function Submissions({ balances, submissions }: SubmissionsProps)
                         <p className="text-caption mt-1 text-neutral-500">Ready to use or withdraw.</p>
                     </div>
                 </div>
+
+                {stats && (
+                    <div className="rounded-lg border border-neutral-200 bg-white p-4" data-testid="worker-level">
+                        <p className="text-caption text-neutral-500">Your worker level</p>
+                        <p className="text-h4 mt-1 text-neutral-900">Level {stats.level}</p>
+                        <p className="text-body-sm mt-1 text-neutral-600">
+                            {stats.approved} approved, {stats.rejected} rejected
+                            {stats.approvalRate !== null ? ` (${stats.approvalRate}% approved)` : ''}. {nextLevelText(stats)} Some advertisers only
+                            show their tasks to higher levels.
+                        </p>
+                    </div>
+                )}
 
                 {submissions.length === 0 ? (
                     <p className="text-body-sm text-neutral-500">

@@ -28,6 +28,13 @@ enum CampaignErrorCode: string
     case AlreadySubmitted = 'already_submitted';
     case OwnSubmission = 'own_submission';
     case EndedCampaign = 'ended_campaign';
+    case NotLive = 'not_live';
+    case InvalidTopUp = 'invalid_top_up';
+    case InvalidWorkerLevel = 'invalid_worker_level';
+    case WorkerNotAllowed = 'worker_not_allowed';
+    case WorkerLevelTooLow = 'worker_level_too_low';
+    case WorkerListFull = 'worker_list_full';
+    case TopUpNotCovered = 'top_up_not_covered';
 
     public function message(): string
     {
@@ -49,6 +56,13 @@ enum CampaignErrorCode: string
             self::AlreadySubmitted => 'You have already submitted proof for this task.',
             self::OwnSubmission => 'You cannot review your own submission.',
             self::EndedCampaign => 'This campaign has ended.',
+            self::NotLive => 'Only a running or paused campaign can be changed this way.',
+            self::InvalidTopUp => 'The number of slots to add is outside the allowed range.',
+            self::InvalidWorkerLevel => 'Pick one of the worker levels shown.',
+            self::WorkerNotAllowed => 'This task is not available to you.',
+            self::WorkerLevelTooLow => 'This task is for workers at a higher level. Your level goes up as more of your tasks are approved.',
+            self::WorkerListFull => 'Your worker list is full. Remove someone before adding more.',
+            self::TopUpNotCovered => 'Your advertising balance does not cover the extra slots. Add funds first, or add fewer slots.',
         };
     }
 }

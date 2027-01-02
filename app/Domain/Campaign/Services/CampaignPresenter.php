@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaign\Services;
 
+use App\Domain\Campaign\Data\WorkerStatsData;
 use App\Domain\Campaign\Enums\CampaignStatus;
 use App\Domain\Campaign\Enums\PlatformFeeMode;
 use App\Domain\Campaign\Enums\SubmissionStatus;
+use App\Domain\Campaign\Enums\WorkerAudience;
+use App\Domain\Campaign\Enums\WorkerListType;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
+use App\Domain\Campaign\Models\CampaignTopUp;
 use App\Domain\Shared\Money\Money;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Shapes campaign and submission data for pages. Workers only ever see
@@ -21,6 +26,31 @@ use Illuminate\Support\Carbon;
  */
 final class CampaignPresenter
 {
+    public function __construct(
+        private readonly WorkerStats $workerStats,
+        private readonly WorkerListService $workerLists,
+    ) {}
+
+    /**
+     * Review cards for many submissions, with each worker's stats (and,
+     * for an advertiser, which of their lists the worker is on) loaded
+     * in two queries.
+     *
+     * @param  Collection<int, CampaignSubmission>  $submissions
+     * @return list<array<string, mixed>>
+     */
+    public function reviewSubmissions(Collection $submissions, bool $asStaff, ?int $advertiserId = null): array
+    {
+        $workerIds = $submissions->pluck('worker_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        $stats = $this->workerStats->forMany($workerIds);
+        $lists = $advertiserId !== null ? $this->workerLists->listsFor($advertiserId, $workerIds) : [];
+
+        return $submissions
+            ->map(fn (CampaignSubmission $s): array => $this->reviewSubmission($s, $asStaff, $stats[$s->worker_id] ?? null, $lists[$s->worker_id] ?? null))
+            ->values()
+            ->all();
+    }
+
     /**
      * @return array{atomic: string, formatted: string, currency: string}
      */
@@ -79,6 +109,16 @@ final class CampaignPresenter
             'taskUrl' => $campaign->task_url,
             'countries' => $campaign->countries->map(fn ($country): array => ['code' => $country->code, 'name' => $country->name])->values()->all(),
             'reviewNote' => $campaign->review_note,
+            'workerAudience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
+            'workerAudienceLabel' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->label(),
+            'minWorkerLevel' => (int) $campaign->min_worker_level,
+            'topUps' => $campaign->topUps()->orderByDesc('created_at')->limit(50)->get()
+                ->map(fn (CampaignTopUp $t): array => [
+                    'id' => $t->id,
+                    'slotsAdded' => $t->slots_added,
+                    'amount' => self::money($t->amount()),
+                    'createdAt' => self::date($t->created_at),
+                ])->values()->all(),
             'submittedAt' => self::date($campaign->submitted_at),
             'activatedAt' => self::date($campaign->activated_at),
             'finishedAt' => self::date($campaign->finished_at),
@@ -97,7 +137,9 @@ final class CampaignPresenter
             'canSubmit' => $campaign->status === CampaignStatus::Draft,
             'canPause' => $campaign->status === CampaignStatus::Active,
             'canResume' => $campaign->status === CampaignStatus::Paused && ! $campaign->hasEnded(),
-            'canFinish' => in_array($campaign->status, [CampaignStatus::Active, CampaignStatus::Paused], true),
+            'canFinish' => $campaign->isLive(),
+            'canChangeLive' => $campaign->isLive(),
+            'canDuplicate' => $campaign->status !== CampaignStatus::Draft,
         ];
     }
 
@@ -120,6 +162,40 @@ final class CampaignPresenter
             'starts_at' => self::date($campaign->starts_at) ?? '',
             'ends_at' => self::date($campaign->ends_at) ?? '',
             'countries' => $campaign->countries->pluck('code')->values()->all(),
+            'worker_audience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
+            'min_worker_level' => (string) $campaign->min_worker_level,
+        ];
+    }
+
+    /**
+     * Form values for changing a live campaign.
+     *
+     * @return array<string, mixed>
+     */
+    public function liveFormValues(Campaign $campaign): array
+    {
+        $campaign->loadMissing('countries:code');
+
+        return [
+            'add_slots' => '0',
+            'ends_at' => self::date($campaign->ends_at) ?? '',
+            'countries' => $campaign->countries->pluck('code')->values()->all(),
+            'worker_audience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
+            'min_worker_level' => (string) $campaign->min_worker_level,
+        ];
+    }
+
+    /**
+     * A worker's track record as advertisers and staff see it.
+     *
+     * @return array{level: int, approved: int, approvalRate: int|null}
+     */
+    public static function workerStats(WorkerStatsData $stats): array
+    {
+        return [
+            'level' => $stats->level,
+            'approved' => $stats->approved,
+            'approvalRate' => $stats->approvalRatePercent(),
         ];
     }
 
@@ -168,11 +244,17 @@ final class CampaignPresenter
 
     /**
      * A reviewer's view. $asStaff adds the worker's name and email.
+     * $stats adds the worker's level and approval rate, and $list which of
+     * the advertiser's lists they're on (advertiser pages only).
      *
      * @return array<string, mixed>
      */
-    public function reviewSubmission(CampaignSubmission $submission, bool $asStaff): array
-    {
+    public function reviewSubmission(
+        CampaignSubmission $submission,
+        bool $asStaff,
+        ?WorkerStatsData $stats = null,
+        ?WorkerListType $list = null,
+    ): array {
         $worker = $submission->worker;
 
         return [
@@ -189,6 +271,8 @@ final class CampaignPresenter
                 'username' => $worker?->profile?->username,
                 'name' => $asStaff ? $worker?->name : null,
                 'email' => $asStaff ? $worker?->email : null,
+                'stats' => $stats !== null ? self::workerStats($stats) : null,
+                'list' => $asStaff ? null : $list?->value,
             ],
             'submittedAt' => self::date($submission->created_at),
             'reviewedAt' => self::date($submission->reviewed_at),

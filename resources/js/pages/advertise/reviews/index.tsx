@@ -38,6 +38,7 @@ export default function Reviews({ submissions }: { submissions: ReviewSubmission
                                 actionBase="/advertise/submissions"
                                 showCampaign
                                 onDone={setNotice}
+                                listActions
                             />
                         ))}
                     </ul>

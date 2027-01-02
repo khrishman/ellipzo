@@ -1,10 +1,12 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent, ReactElement, ReactNode } from 'react';
 
+import { WorkerAudienceFields } from '@/components/domain/worker-audience-fields';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { campaignCostPreview, isoToLocalInput, localInputToIso } from '@/lib/format';
 import type { PlatformFeeSetting } from '@/lib/format';
+import type { WorkerAudience, WorkerLevelRule } from '@/types/campaigns';
 
 interface CampaignFormValues {
     title: string;
@@ -16,13 +18,15 @@ interface CampaignFormValues {
     starts_at: string;
     ends_at: string;
     countries: string[];
+    worker_audience: WorkerAudience;
+    min_worker_level: string;
 }
 
 interface CampaignFormProps {
     campaign: { id: string; status: string; reviewNote: string | null } | null;
     values: CampaignFormValues | null;
     countryOptions: { code: string; name: string }[];
-    limits: { minReward: string; maxReward: string; maxSlots: number; platformFee: PlatformFeeSetting };
+    limits: { minReward: string; maxReward: string; maxSlots: number; platformFee: PlatformFeeSetting; levels?: WorkerLevelRule[] };
 }
 
 const inputClass = 'focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900';
@@ -39,6 +43,8 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
         starts_at: isoToLocalInput(values?.starts_at),
         ends_at: isoToLocalInput(values?.ends_at),
         countries: values?.countries ?? [],
+        worker_audience: values?.worker_audience ?? 'everyone',
+        min_worker_level: values?.min_worker_level ?? '0',
     });
     const generalError = (errors as Record<string, string | undefined>).campaign;
     const cost = campaignCostPreview(data.reward, data.slots, limits.platformFee);
@@ -259,6 +265,15 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
                         )}
                         {errors.countries && <p className="text-body-sm mt-1.5 text-danger-text">{errors.countries}</p>}
                     </fieldset>
+
+                    <WorkerAudienceFields
+                        audience={data.worker_audience}
+                        minLevel={data.min_worker_level}
+                        levels={limits.levels ?? []}
+                        onAudienceChange={(value) => setData('worker_audience', value)}
+                        onMinLevelChange={(value) => setData('min_worker_level', value)}
+                        errors={errors}
+                    />
 
                     <Button type="submit" isLoading={processing}>
                         {isEdit ? 'Save changes' : 'Save draft'}
