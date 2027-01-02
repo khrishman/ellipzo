@@ -2,7 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Domain\Admin\Models\SiteNotice;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
@@ -71,6 +73,25 @@ class HandleInertiaRequests extends Middleware
             'notifications' => fn (): array => [
                 'unread' => $user ? $user->unreadNotifications()->count() : 0,
             ],
+            // Counts from a bulk review (approved or rejected, skipped),
+            // shown once after the redirect.
+            'bulkResult' => fn (): ?array => $request->session()->get('bulkResult'),
+            // The newest live site-wide notice, for signed-in users.
+            'siteNotice' => fn (): ?array => $user ? $this->siteNotice() : null,
         ];
+    }
+
+    /**
+     * @return array{id: int, message: string, tone: string}|null
+     */
+    private function siteNotice(): ?array
+    {
+        // Cached briefly so it isn't a query on every page; posting or
+        // ending a notice clears it (SiteNoticeController).
+        return Cache::remember(SiteNotice::CACHE_KEY, 60, function (): ?array {
+            $notice = SiteNotice::query()->live()->orderByDesc('starts_at')->orderByDesc('id')->first();
+
+            return $notice === null ? null : ['id' => $notice->id, 'message' => $notice->message, 'tone' => $notice->tone];
+        });
     }
 }

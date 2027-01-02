@@ -11,13 +11,22 @@ import type { CampaignDetail, ReviewSubmission } from '@/types/campaigns';
 
 interface CampaignShowProps {
     campaign: CampaignDetail;
-    actions: { canEdit: boolean; canSubmit: boolean; canPause: boolean; canResume: boolean; canFinish: boolean };
+    actions: {
+        canEdit: boolean;
+        canSubmit: boolean;
+        canPause: boolean;
+        canResume: boolean;
+        canFinish: boolean;
+        canChangeLive?: boolean;
+        canDuplicate?: boolean;
+    };
     submissions: ReviewSubmission[];
 }
 
-type Action = 'submit' | 'pause' | 'resume' | 'finish';
+type Action = 'submit' | 'pause' | 'resume' | 'finish' | 'duplicate';
 
 const notices: Record<Action, string> = {
+    duplicate: 'Copied into a new draft.',
     submit: 'Sent for review. We reserve the budget when we approve it.',
     pause: 'Campaign paused. Nobody new can start it until you resume.',
     resume: 'Campaign resumed.',
@@ -67,6 +76,16 @@ export default function CampaignShow({ campaign, actions, submissions }: Campaig
                         {actions.canEdit && (
                             <Button asChild variant="secondary">
                                 <Link href={`/advertise/campaigns/${campaign.id}/edit`}>Edit</Link>
+                            </Button>
+                        )}
+                        {actions.canChangeLive && (
+                            <Button asChild variant="secondary">
+                                <Link href={`/advertise/campaigns/${campaign.id}/change`}>Add slots or change</Link>
+                            </Button>
+                        )}
+                        {actions.canDuplicate && (
+                            <Button variant="secondary" isLoading={busy === 'duplicate'} onClick={() => run('duplicate')}>
+                                Copy to new draft
                             </Button>
                         )}
                         {actions.canSubmit && (
@@ -147,7 +166,30 @@ export default function CampaignShow({ campaign, actions, submissions }: Campaig
                             {campaign.countries.length === 0 ? 'Every supported country' : campaign.countries.map((c) => c.name).join(', ')}
                         </dd>
                     </div>
+                    <div className="col-span-2">
+                        <dt className="text-caption text-neutral-500">Who can do it</dt>
+                        <dd className="text-body-sm text-neutral-900">
+                            {campaign.workerAudienceLabel}
+                            {campaign.minWorkerLevel > 0 ? `, level ${campaign.minWorkerLevel} and up` : ''}
+                            {campaign.dailyLimit ? `, at most ${campaign.dailyLimit} a day` : ''}
+                        </dd>
+                    </div>
                 </dl>
+
+                {campaign.topUps.length > 0 && (
+                    <section className="space-y-2 rounded-lg border border-neutral-200 bg-white p-6" aria-labelledby="top-ups-heading">
+                        <h2 id="top-ups-heading" className="text-h4 text-neutral-900">
+                            Slots added
+                        </h2>
+                        <ul className="text-body-sm space-y-1 text-neutral-700">
+                            {campaign.topUps.map((topUp) => (
+                                <li key={topUp.id}>
+                                    {topUp.slotsAdded} slots for {formatMoney(topUp.amount)} on {formatDate(topUp.createdAt)}
+                                </li>
+                            ))}
+                        </ul>
+                    </section>
+                )}
 
                 <section className="space-y-2 rounded-lg border border-neutral-200 bg-white p-6">
                     <h2 className="text-h4 text-neutral-900">Instructions</h2>
@@ -158,9 +200,19 @@ export default function CampaignShow({ campaign, actions, submissions }: Campaig
                 </section>
 
                 <section className="space-y-3" aria-labelledby="submissions-heading">
-                    <h2 id="submissions-heading" className="text-h4 text-neutral-900">
-                        Submissions
-                    </h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 id="submissions-heading" className="text-h4 text-neutral-900">
+                            Submissions
+                        </h2>
+                        {submissions.length > 0 && (
+                            <a
+                                href={`/advertise/campaigns/${campaign.id}/submissions.csv`}
+                                className="text-body-sm focus-ring rounded-sm text-brand-700"
+                            >
+                                Download CSV
+                            </a>
+                        )}
+                    </div>
                     {submissions.length === 0 ? (
                         <p className="text-body-sm text-neutral-500">No submissions yet.</p>
                     ) : (
@@ -171,6 +223,7 @@ export default function CampaignShow({ campaign, actions, submissions }: Campaig
                                     submission={submission}
                                     actionBase="/advertise/submissions"
                                     onDone={setNotice}
+                                    listActions
                                 />
                             ))}
                         </ul>

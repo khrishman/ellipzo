@@ -10,6 +10,7 @@ use App\Domain\Campaign\Exceptions\CampaignException;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\CampaignService;
+use App\Domain\Campaign\Services\WorkerStats;
 use App\Domain\Wallet\Services\LedgerBalanceReader;
 use App\Domain\Wallet\Services\WalletAccountProvisioner;
 use App\Http\Controllers\Controller;
@@ -77,6 +78,7 @@ final class CampaignModerationController extends Controller
             'balanceCoversBudget' => $available->isGreaterThanOrEqualTo($campaign->budget()),
             'canReview' => $campaign->status === CampaignStatus::PendingReview && $campaign->advertiser_id !== $staff->id,
             'isOwnCampaign' => $campaign->advertiser_id === $staff->id,
+            'advertiserRecord' => app(WorkerStats::class)->advertiserReviewRecord($campaign->advertiser_id),
         ]);
     }
 

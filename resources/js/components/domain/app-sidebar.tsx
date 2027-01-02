@@ -17,6 +17,7 @@ import {
     Receipt,
     ShieldCheck,
     User,
+    UserCheck,
     Users,
     Wallet,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ const sidebarGroups: NavGroup[] = [
             { label: 'My Campaigns', href: '/advertise/campaigns', icon: Megaphone },
             { label: 'Create Campaign', href: '/advertise/campaigns/create', icon: PlusCircle },
             { label: 'Review Submissions', href: '/advertise/reviews', icon: ListChecks },
+            { label: 'My Workers', href: '/advertise/workers', icon: UserCheck },
         ],
     },
     {
