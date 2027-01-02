@@ -200,9 +200,19 @@ export default function CampaignShow({ campaign, actions, submissions }: Campaig
                 </section>
 
                 <section className="space-y-3" aria-labelledby="submissions-heading">
-                    <h2 id="submissions-heading" className="text-h4 text-neutral-900">
-                        Submissions
-                    </h2>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 id="submissions-heading" className="text-h4 text-neutral-900">
+                            Submissions
+                        </h2>
+                        {submissions.length > 0 && (
+                            <a
+                                href={`/advertise/campaigns/${campaign.id}/submissions.csv`}
+                                className="text-body-sm focus-ring rounded-sm text-brand-700"
+                            >
+                                Download CSV
+                            </a>
+                        )}
+                    </div>
                     {submissions.length === 0 ? (
                         <p className="text-body-sm text-neutral-500">No submissions yet.</p>
                     ) : (

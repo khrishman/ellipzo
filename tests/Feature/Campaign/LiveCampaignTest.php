@@ -193,3 +193,21 @@ test('the change page and form work end to end for the owner only', function () 
         ->assertRedirect();
     expect(Campaign::query()->where('advertiser_id', $advertiser->id)->count())->toBe(2);
 });
+
+test('the owner downloads a campaign’s submissions as CSV', function () {
+    config(['campaigns.platform_fee_percent' => '0']);
+    $advertiser = $this->fundedAdvertiser();
+    $campaign = $this->activeCampaign($advertiser);
+    $worker = $this->eligibleUser();
+    $worker->profile->forceFill(['username' => 'sita'])->save();
+    $this->submissionService()->submit($worker, $campaign, '=cmd|done', null);
+
+    $this->actingAs($this->eligibleUser())->get('/advertise/campaigns/'.$campaign->id.'/submissions.csv')->assertNotFound();
+
+    $csv = $this->actingAs($advertiser)->get('/advertise/campaigns/'.$campaign->id.'/submissions.csv')->streamedContent();
+
+    expect($csv)->toStartWith('submission_id,worker,status');
+    expect($csv)->toContain('sita,pending,0.5');
+    expect($csv)->toContain("'=cmd|done");
+    expect($csv)->not->toContain($worker->email);
+});

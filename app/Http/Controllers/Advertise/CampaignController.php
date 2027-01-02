@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Advertise;
 
+use App\Domain\Admin\Exports\CsvExports;
 use App\Domain\Campaign\Enums\SubmissionStatus;
 use App\Domain\Campaign\Exceptions\CampaignException;
 use App\Domain\Campaign\Models\Campaign;
@@ -24,6 +25,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * An advertiser's own campaigns. Every campaign route answers 404 for
@@ -158,6 +160,44 @@ final class CampaignController extends Controller
         }
 
         return redirect()->route('advertise.campaigns.show', $campaign)->with('status', 'campaign-changed');
+    }
+
+    /**
+     * Every submission to the campaign as CSV: worker username, status,
+     * proof and review. No names or emails.
+     */
+    public function exportSubmissions(Request $request, Campaign $campaign): StreamedResponse
+    {
+        $this->assertOwner($request->user(), $campaign);
+
+        $filename = sprintf('campaign-%s-submissions.csv', $campaign->id);
+
+        return response()->streamDownload(function () use ($campaign): void {
+            $out = fopen('php://output', 'wb');
+            fputcsv($out, ['submission_id', 'worker', 'status', 'reward_usd', 'proof_text', 'proof_url', 'submitted_at', 'reviewed_at', 'rejection_reason'], escape: '');
+
+            CampaignSubmission::query()
+                ->with(['worker:id', 'worker.profile:user_id,username'])
+                ->where('campaign_id', $campaign->id)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->lazy(500)
+                ->each(function (CampaignSubmission $s) use ($out): void {
+                    fputcsv($out, array_map(CsvExports::cell(...), [
+                        $s->id,
+                        $s->worker?->profile?->username,
+                        $s->status->value,
+                        $s->workerAmount()->toDecimalString(),
+                        $s->proof_text,
+                        $s->proof_url,
+                        CampaignPresenter::date($s->created_at),
+                        CampaignPresenter::date($s->reviewed_at),
+                        $s->rejection_reason,
+                    ]), escape: '');
+                });
+
+            fclose($out);
+        }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8', 'Cache-Control' => 'no-store']);
     }
 
     /** Copy a campaign into a new draft, to run it again. */

@@ -109,6 +109,7 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/campaigns/{campaign}/finish', [CampaignController::class, 'finish'])->name('campaigns.finish');
         Route::get('/campaigns/{campaign}/change', [CampaignController::class, 'editLive'])->name('campaigns.live.edit');
         Route::patch('/campaigns/{campaign}/live', [CampaignController::class, 'updateLive'])->middleware('throttle:20,1')->name('campaigns.live.update');
+        Route::get('/campaigns/{campaign}/submissions.csv', [CampaignController::class, 'exportSubmissions'])->middleware('throttle:20,1')->name('campaigns.submissions.export');
         Route::post('/campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate'])->middleware('throttle:20,1')->name('campaigns.duplicate');
 
         // Workers: an advertiser's blocked and favourite workers, added
