@@ -141,6 +141,18 @@ export default function CampaignShow({ campaign, actions, submissions }: Campaig
                         <dt className="text-caption text-neutral-500">Ends</dt>
                         <dd className="text-body-sm text-neutral-900">{campaign.endsAt ? formatDate(campaign.endsAt) : 'When all slots are done'}</dd>
                     </div>
+                    <div>
+                        <dt className="text-caption text-neutral-500">Review time</dt>
+                        <dd className="text-body-sm text-neutral-900">
+                            {campaign.reviewDays} {campaign.reviewDays === 1 ? 'day' : 'days'}, then approved automatically
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-caption text-neutral-500">Screenshots</dt>
+                        <dd className="text-body-sm text-neutral-900">
+                            {campaign.proofImagesRequired === 0 ? 'Not required' : `${campaign.proofImagesRequired} required`}
+                        </dd>
+                    </div>
                     <div className="col-span-2">
                         <dt className="text-caption text-neutral-500">Countries</dt>
                         <dd className="text-body-sm text-neutral-900">

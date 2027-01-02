@@ -76,6 +76,9 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
     Route::post('/submissions/{submission}/reject', [SubmissionModerationController::class, 'reject'])
         ->middleware('permission:submissions.moderate')
         ->name('submissions.reject');
+    Route::post('/submissions/{submission}/revise', [SubmissionModerationController::class, 'revise'])
+        ->middleware('permission:submissions.moderate')
+        ->name('submissions.revise');
 
     Route::get('/payouts', [PayoutQueueController::class, 'index'])
         ->middleware('permission:withdrawals.review')

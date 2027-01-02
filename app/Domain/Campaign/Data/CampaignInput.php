@@ -16,6 +16,8 @@ final readonly class CampaignInput
 {
     /**
      * @param  list<string>  $countryCodes  ISO alpha-2, upper case; empty means every open country
+     * @param  int|null  $reviewDays  days to review each proof before it is approved automatically; null uses the default
+     * @param  int  $proofImagesRequired  screenshots each worker must upload (0 = none required)
      */
     public function __construct(
         public string $title,
@@ -27,5 +29,7 @@ final readonly class CampaignInput
         public ?Carbon $startsAt,
         public ?Carbon $endsAt,
         public array $countryCodes,
+        public ?int $reviewDays = null,
+        public int $proofImagesRequired = 0,
     ) {}
 }

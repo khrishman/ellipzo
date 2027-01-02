@@ -385,6 +385,14 @@ final class CampaignService
             }
         }
 
+        if ($input->reviewDays !== null && SubmissionService::clampReviewDays($input->reviewDays) !== $input->reviewDays) {
+            throw CampaignException::because(CampaignErrorCode::InvalidReviewDays);
+        }
+
+        if ($input->proofImagesRequired < 0 || $input->proofImagesRequired > ProofImageStore::maxPerSubmission()) {
+            throw CampaignException::because(CampaignErrorCode::InvalidProofImageCount);
+        }
+
         foreach ($input->countryCodes as $code) {
             if (! $this->eligibility->isEarningCountry($code)) {
                 throw CampaignException::because(CampaignErrorCode::InvalidCountry);
@@ -398,6 +406,8 @@ final class CampaignService
         $campaign->instructions = $input->instructions;
         $campaign->proof_instructions = $input->proofInstructions;
         $campaign->task_url = $input->taskUrl;
+        $campaign->review_days = $input->reviewDays ?? SubmissionService::reviewDays();
+        $campaign->proof_images_required = $input->proofImagesRequired;
         $campaign->reward_atomic = $input->reward->atomic();
         $campaign->slots = $input->slots;
         $campaign->starts_at = $input->startsAt;

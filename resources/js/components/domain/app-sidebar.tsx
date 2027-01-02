@@ -5,9 +5,7 @@ import {
     CheckSquare,
     ChevronsUpDown,
     ClipboardList,
-    FileQuestion,
     FileText,
-    Gift,
     LayoutDashboard,
     LifeBuoy,
     ListChecks,
@@ -39,8 +37,6 @@ const sidebarGroups: NavGroup[] = [
         label: 'Earn',
         items: [
             { label: 'Tasks', href: '/tasks', icon: ClipboardList },
-            { label: 'Surveys', href: '/surveys', icon: FileQuestion },
-            { label: 'Offerwalls', href: '/offerwalls', icon: Gift },
             { label: 'Submissions', href: '/submissions', icon: CheckSquare },
         ],
     },

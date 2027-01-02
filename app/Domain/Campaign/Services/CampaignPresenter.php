@@ -9,6 +9,7 @@ use App\Domain\Campaign\Enums\PlatformFeeMode;
 use App\Domain\Campaign\Enums\SubmissionStatus;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
+use App\Domain\Campaign\Models\CampaignSubmissionImage;
 use App\Domain\Shared\Money\Money;
 use Illuminate\Support\Carbon;
 
@@ -77,6 +78,8 @@ final class CampaignPresenter
             'instructions' => $campaign->instructions,
             'proofInstructions' => $campaign->proof_instructions,
             'taskUrl' => $campaign->task_url,
+            'reviewDays' => $campaign->review_days,
+            'proofImagesRequired' => $campaign->proof_images_required,
             'countries' => $campaign->countries->map(fn ($country): array => ['code' => $country->code, 'name' => $country->name])->values()->all(),
             'reviewNote' => $campaign->review_note,
             'submittedAt' => self::date($campaign->submitted_at),
@@ -119,6 +122,8 @@ final class CampaignPresenter
             'slots' => (string) $campaign->slots,
             'starts_at' => self::date($campaign->starts_at) ?? '',
             'ends_at' => self::date($campaign->ends_at) ?? '',
+            'review_days' => (string) $campaign->review_days,
+            'proof_images_required' => (string) $campaign->proof_images_required,
             'countries' => $campaign->countries->pluck('code')->values()->all(),
         ];
     }
@@ -140,6 +145,8 @@ final class CampaignPresenter
             $item['instructions'] = $campaign->instructions;
             $item['proofInstructions'] = $campaign->proof_instructions;
             $item['taskUrl'] = $campaign->task_url;
+            $item['reviewDays'] = $campaign->review_days;
+            $item['proofImagesRequired'] = $campaign->proof_images_required;
         }
 
         return $item;
@@ -154,6 +161,7 @@ final class CampaignPresenter
     {
         return [
             'id' => $submission->id,
+            'campaignId' => $submission->campaign_id,
             'campaignTitle' => $submission->campaign?->title ?? '',
             'status' => $submission->status->value,
             'statusLabel' => $submission->status->label(),
@@ -163,6 +171,13 @@ final class CampaignPresenter
             'availableAt' => self::date($submission->available_at),
             'isAvailable' => $submission->matured_at !== null,
             'rejectionReason' => $submission->rejection_reason,
+            'reviewDueAt' => self::date($submission->review_due_at),
+            'autoApproved' => $submission->auto_approved,
+            'revisionNote' => $submission->revision_note,
+            'revisionDueAt' => self::date($submission->revision_due_at),
+            'canResubmit' => $submission->status === SubmissionStatus::RevisionRequested
+                && ($submission->revision_due_at === null || $submission->revision_due_at->isFuture()),
+            'images' => $this->images($submission),
         ];
     }
 
@@ -193,8 +208,29 @@ final class CampaignPresenter
             'submittedAt' => self::date($submission->created_at),
             'reviewedAt' => self::date($submission->reviewed_at),
             'rejectionReason' => $submission->rejection_reason,
+            'reviewDueAt' => self::date($submission->review_due_at),
+            'autoApproved' => $submission->auto_approved,
+            'revisionNote' => $submission->revision_note,
+            'revisionDueAt' => self::date($submission->revision_due_at),
+            'resubmittedAt' => self::date($submission->resubmitted_at),
+            'images' => $this->images($submission),
             'canReview' => $submission->status === SubmissionStatus::Pending,
+            'canRevise' => $submission->status === SubmissionStatus::Pending && $submission->revision_count < 1,
         ];
+    }
+
+    /**
+     * Links to the submission's screenshots. The route itself checks who
+     * may open them.
+     *
+     * @return list<array{id: string, url: string}>
+     */
+    private function images(CampaignSubmission $submission): array
+    {
+        return $submission->images
+            ->map(fn (CampaignSubmissionImage $image): array => ['id' => $image->id, 'url' => route('proof-images.show', $image->id, false)])
+            ->values()
+            ->all();
     }
 
     /**

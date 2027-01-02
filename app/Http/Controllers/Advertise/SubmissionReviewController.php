@@ -31,10 +31,10 @@ final class SubmissionReviewController extends Controller
     public function index(Request $request): Response
     {
         $pending = CampaignSubmission::query()
-            ->with(['campaign:id,title,advertiser_id', 'worker:id', 'worker.profile:user_id,username'])
+            ->with(['campaign:id,title,advertiser_id', 'worker:id', 'worker.profile:user_id,username', 'images:id,submission_id,position'])
             ->where('status', SubmissionStatus::Pending->value)
             ->whereHas('campaign', fn ($q) => $q->where('advertiser_id', $request->user()->id))
-            ->orderBy('created_at')
+            ->orderBy('review_due_at')
             ->orderBy('id')
             ->limit(100)
             ->get();
@@ -56,6 +56,13 @@ final class SubmissionReviewController extends Controller
         $this->assertOwnCampaign($request, $submission);
 
         return $this->attempt(fn () => $this->submissions->reject($request->user(), $submission, $request->string('reason')->toString()), 'submission-rejected');
+    }
+
+    public function revise(ReviewReasonRequest $request, CampaignSubmission $submission): RedirectResponse
+    {
+        $this->assertOwnCampaign($request, $submission);
+
+        return $this->attempt(fn () => $this->submissions->requestRevision($request->user(), $submission, $request->string('reason')->toString()), 'submission-sent-back');
     }
 
     private function assertOwnCampaign(Request $request, CampaignSubmission $submission): void

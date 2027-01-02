@@ -116,7 +116,7 @@ final class CampaignLedger
         );
     }
 
-    public function settleSubmission(Campaign $campaign, CampaignSubmission $submission, User $actor): void
+    public function settleSubmission(Campaign $campaign, CampaignSubmission $submission, ?User $actor): void
     {
         $this->assertInTransaction();
 
