@@ -5,7 +5,8 @@ import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { TaskItem, WorkerSubmission } from '@/types/campaigns';
+import { advertiserRecordText } from '@/lib/workers';
+import type { AdvertiserReviewRecord, TaskItem, WorkerSubmission } from '@/types/campaigns';
 
 interface TaskShowProps {
     task: TaskItem;
@@ -13,6 +14,7 @@ interface TaskShowProps {
     maxProofImages: number;
     maxProofImageKilobytes: number;
     submission: WorkerSubmission | null;
+    advertiserRecord?: AdvertiserReviewRecord;
 }
 
 interface ProofFormProps {
@@ -117,7 +119,7 @@ function ProofForm({ action, heading, submitLabel, note, imagesRequired, maxImag
     );
 }
 
-export default function TaskShow({ task, canSubmit, maxProofImages, maxProofImageKilobytes, submission }: TaskShowProps) {
+export default function TaskShow({ task, canSubmit, maxProofImages, maxProofImageKilobytes, submission, advertiserRecord }: TaskShowProps) {
     const pageErrors = (usePage().props as { errors?: Record<string, string | undefined> }).errors ?? {};
     const generalError = pageErrors.task;
     const imagesRequired = task.proofImagesRequired ?? 0;
@@ -137,6 +139,7 @@ export default function TaskShow({ task, canSubmit, maxProofImages, maxProofImag
                         Reward {formatMoney(task.reward)}
                         {task.endsAt && <> &middot; ends {formatDate(task.endsAt)}</>}
                     </p>
+                    {advertiserRecord && <p className="text-body-sm text-neutral-500">{advertiserRecordText(advertiserRecord)}</p>}
                 </div>
 
                 <section className="space-y-3 rounded-lg border border-neutral-200 bg-white p-6" aria-labelledby="instructions-heading">

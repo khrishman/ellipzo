@@ -10,6 +10,7 @@ use App\Domain\Campaign\Models\CampaignSubmission;
 use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\SubmissionService;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Campaign\BulkReviewRequest;
 use App\Http\Requests\Campaign\ReviewReasonRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,7 +46,7 @@ final class SubmissionModerationController extends Controller
         };
 
         return Inertia::render('admin/submissions/index', [
-            'submissions' => $query->limit(100)->get()->map(fn (CampaignSubmission $s): array => $this->presenter->reviewSubmission($s, asStaff: true))->values()->all(),
+            'submissions' => $this->presenter->reviewSubmissions($query->limit(100)->get(), asStaff: true),
             'filter' => $status,
             'filters' => self::FILTERS,
         ]);
@@ -64,6 +65,14 @@ final class SubmissionModerationController extends Controller
     public function revise(ReviewReasonRequest $request, CampaignSubmission $submission): RedirectResponse
     {
         return $this->attempt(fn () => $this->submissions->requestRevision($request->user(), $submission, $request->string('reason')->toString()), 'submission-sent-back');
+    }
+
+    /** Approve or reject many at once; SubmissionService checks each one. */
+    public function bulk(BulkReviewRequest $request): RedirectResponse
+    {
+        $result = $this->submissions->reviewMany($request->user(), $request->ids(), $request->approving(), $request->reason());
+
+        return back()->with('status', 'submissions-reviewed')->with('bulkResult', $result);
     }
 
     private function attempt(callable $action, string $status): RedirectResponse

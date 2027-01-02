@@ -60,4 +60,23 @@ return [
 
     'platform_fee_percent' => env('CAMPAIGN_PLATFORM_FEE_PERCENT', '10'),
     'platform_fee_mode' => env('CAMPAIGN_PLATFORM_FEE_MODE', 'on_top'),
+
+    /*
+     * Live campaigns: an advertiser can add at most this many slots at a
+     * time (each top-up also stays within max_slots in total).
+     */
+    'max_top_up_slots' => (int) env('CAMPAIGN_MAX_TOP_UP_SLOTS', 10000),
+
+    /*
+     * Worker levels. A worker reaches a level once they have at least
+     * `approved` approved tasks and at least `approval_rate` percent of
+     * their reviewed tasks approved (approved / (approved + rejected)).
+     * Level 0 is everyone's starting level. Advertisers can limit a
+     * campaign to a minimum level.
+     */
+    'worker_levels' => [
+        1 => ['approved' => 10, 'approval_rate' => 80],
+        2 => ['approved' => 50, 'approval_rate' => 90],
+        3 => ['approved' => 200, 'approval_rate' => 95],
+    ],
 ];

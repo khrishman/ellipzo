@@ -1,10 +1,12 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent, ReactElement, ReactNode } from 'react';
 
+import { WorkerAudienceFields } from '@/components/domain/worker-audience-fields';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { campaignCostPreview, isoToLocalInput, localInputToIso } from '@/lib/format';
 import type { PlatformFeeSetting } from '@/lib/format';
+import type { WorkerAudience, WorkerLevelRule } from '@/types/campaigns';
 
 interface CampaignFormValues {
     title: string;
@@ -18,6 +20,9 @@ interface CampaignFormValues {
     review_days: string;
     proof_images_required: string;
     countries: string[];
+    worker_audience: WorkerAudience;
+    min_worker_level: string;
+    daily_limit: string;
 }
 
 interface CampaignFormProps {
@@ -31,6 +36,7 @@ interface CampaignFormProps {
         reviewDays: { default: number; min: number; max: number };
         maxProofImages: number;
         platformFee: PlatformFeeSetting;
+        levels?: WorkerLevelRule[];
     };
 }
 
@@ -50,6 +56,9 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
         review_days: values?.review_days ?? String(limits.reviewDays.default),
         proof_images_required: values?.proof_images_required ?? '0',
         countries: values?.countries ?? [],
+        worker_audience: values?.worker_audience ?? 'everyone',
+        min_worker_level: values?.min_worker_level ?? '0',
+        daily_limit: values?.daily_limit ?? '',
     });
     const generalError = (errors as Record<string, string | undefined>).campaign;
     const cost = campaignCostPreview(data.reward, data.slots, limits.platformFee);
@@ -314,6 +323,17 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
                         )}
                         {errors.countries && <p className="text-body-sm mt-1.5 text-danger-text">{errors.countries}</p>}
                     </fieldset>
+
+                    <WorkerAudienceFields
+                        audience={data.worker_audience}
+                        minLevel={data.min_worker_level}
+                        levels={limits.levels ?? []}
+                        onAudienceChange={(value) => setData('worker_audience', value)}
+                        onMinLevelChange={(value) => setData('min_worker_level', value)}
+                        dailyLimit={data.daily_limit}
+                        onDailyLimitChange={(value) => setData('daily_limit', value)}
+                        errors={errors}
+                    />
 
                     <Button type="submit" isLoading={processing}>
                         {isEdit ? 'Save changes' : 'Save draft'}

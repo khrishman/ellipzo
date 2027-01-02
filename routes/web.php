@@ -5,6 +5,7 @@ use App\Http\Controllers\Advertise\AdvertiseOverviewController;
 use App\Http\Controllers\Advertise\CampaignController;
 use App\Http\Controllers\Advertise\DepositController;
 use App\Http\Controllers\Advertise\SubmissionReviewController;
+use App\Http\Controllers\Advertise\WorkerListController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
 use App\Http\Controllers\Earn\ProofImageController;
@@ -111,6 +112,16 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
         Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
         Route::post('/campaigns/{campaign}/finish', [CampaignController::class, 'finish'])->name('campaigns.finish');
+        Route::get('/campaigns/{campaign}/change', [CampaignController::class, 'editLive'])->name('campaigns.live.edit');
+        Route::patch('/campaigns/{campaign}/live', [CampaignController::class, 'updateLive'])->middleware('throttle:20,1')->name('campaigns.live.update');
+        Route::get('/campaigns/{campaign}/submissions.csv', [CampaignController::class, 'exportSubmissions'])->middleware('throttle:20,1')->name('campaigns.submissions.export');
+        Route::post('/campaigns/{campaign}/duplicate', [CampaignController::class, 'duplicate'])->middleware('throttle:20,1')->name('campaigns.duplicate');
+
+        // Workers: an advertiser's blocked and favourite workers, added
+        // from a submission to one of their own campaigns.
+        Route::get('/workers', [WorkerListController::class, 'index'])->name('workers.index');
+        Route::post('/submissions/{submission}/worker-list', [WorkerListController::class, 'store'])->middleware('throttle:60,1')->name('workers.store');
+        Route::delete('/workers/{entry}', [WorkerListController::class, 'destroy'])->name('workers.destroy');
 
         // Funds: add money online (eSewa / Khalti checkout) or by manual
         // deposit (staff confirm it), and see deposit history. Deposit
@@ -123,6 +134,7 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         Route::post('/funds/deposits/{deposit}/cancel', [DepositController::class, 'cancel'])->middleware('throttle:10,1')->name('funds.cancel');
 
         Route::get('/reviews', [SubmissionReviewController::class, 'index'])->name('reviews.index');
+        Route::post('/submissions/bulk', [SubmissionReviewController::class, 'bulk'])->middleware('throttle:20,1')->name('submissions.bulk');
         Route::post('/submissions/{submission}/approve', [SubmissionReviewController::class, 'approve'])->name('submissions.approve');
         Route::post('/submissions/{submission}/reject', [SubmissionReviewController::class, 'reject'])->name('submissions.reject');
         Route::post('/submissions/{submission}/revise', [SubmissionReviewController::class, 'revise'])->name('submissions.revise');

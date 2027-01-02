@@ -31,7 +31,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Fraud guards: one submission per worker per campaign (checked, and
  * enforced by a unique key), slots are claimed under the campaign lock so
- * they can't be oversold, an advertiser can't do their own tasks, and
+ * they can't be oversold, an advertiser can't do their own tasks, workers
+ * the advertiser blocked (or below the campaign's level) can't submit, and
  * nobody can review their own submission. Staff can't moderate tasks of
  * a campaign they own (they review those as its advertiser instead).
  *
@@ -55,6 +56,7 @@ final class SubmissionService
         private readonly ReferralCommissions $referralCommissions,
         private readonly Notifier $notifier,
         private readonly ProofImageStore $images,
+        private readonly WorkerListService $workerLists,
     ) {}
 
     /**
@@ -87,6 +89,12 @@ final class SubmissionService
                     throw CampaignException::because(CampaignErrorCode::CountryNotTargeted);
                 }
 
+                $audienceProblem = $this->workerLists->problemFor($locked, $worker);
+
+                if ($audienceProblem !== null) {
+                    throw CampaignException::because($audienceProblem);
+                }
+
                 if (CampaignSubmission::query()->where('campaign_id', $locked->id)->where('worker_id', $worker->id)->exists()) {
                     throw CampaignException::because(CampaignErrorCode::AlreadySubmitted);
                 }
@@ -97,6 +105,10 @@ final class SubmissionService
 
                 if (count($stored) < $locked->proof_images_required) {
                     throw CampaignException::because(CampaignErrorCode::ProofImagesRequired);
+                }
+
+                if ($locked->daily_limit !== null && $locked->submissionsToday() >= $locked->daily_limit) {
+                    throw CampaignException::because(CampaignErrorCode::DailyLimitReached);
                 }
 
                 $submission = new CampaignSubmission;
@@ -333,6 +345,39 @@ final class SubmissionService
         }
 
         return $expired;
+    }
+
+    /**
+     * Approves or rejects many pending submissions, each in its own
+     * transaction through approve() / reject(), so one that has moved on
+     * or isn't the reviewer's to review doesn't stop the rest.
+     *
+     * @param  list<string>  $submissionIds
+     * @return array{done: int, skipped: int}
+     */
+    public function reviewMany(User $reviewer, array $submissionIds, bool $approve, string $reason = ''): array
+    {
+        $done = 0;
+        $skipped = 0;
+
+        $submissions = CampaignSubmission::query()
+            ->whereIn('id', array_values(array_unique($submissionIds)))
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        $skipped += count(array_unique($submissionIds)) - $submissions->count();
+
+        foreach ($submissions as $submission) {
+            try {
+                $approve ? $this->approve($reviewer, $submission) : $this->reject($reviewer, $submission, $reason);
+                $done++;
+            } catch (CampaignException) {
+                $skipped++;
+            }
+        }
+
+        return ['done' => $done, 'skipped' => $skipped];
     }
 
     /**

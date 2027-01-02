@@ -10,6 +10,7 @@ use App\Domain\Campaign\Models\CampaignSubmission;
 use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\SubmissionService;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Campaign\BulkReviewRequest;
 use App\Http\Requests\Campaign\ReviewReasonRequest;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,7 +41,7 @@ final class SubmissionReviewController extends Controller
             ->get();
 
         return Inertia::render('advertise/reviews/index', [
-            'submissions' => $pending->map(fn (CampaignSubmission $s): array => $this->presenter->reviewSubmission($s, asStaff: false))->values()->all(),
+            'submissions' => $this->presenter->reviewSubmissions($pending, asStaff: false, advertiserId: $request->user()->id),
         ]);
     }
 
@@ -63,6 +64,24 @@ final class SubmissionReviewController extends Controller
         $this->assertOwnCampaign($request, $submission);
 
         return $this->attempt(fn () => $this->submissions->requestRevision($request->user(), $submission, $request->string('reason')->toString()), 'submission-sent-back');
+    }
+
+    /**
+     * Approve or reject many at once. Ids that aren't pending submissions
+     * to this advertiser's own campaigns are skipped.
+     */
+    public function bulk(BulkReviewRequest $request): RedirectResponse
+    {
+        $ownIds = CampaignSubmission::query()
+            ->whereIn('id', $request->ids())
+            ->whereHas('campaign', fn ($q) => $q->where('advertiser_id', $request->user()->id))
+            ->pluck('id')
+            ->all();
+
+        $result = $this->submissions->reviewMany($request->user(), $ownIds, $request->approving(), $request->reason());
+        $result['skipped'] += count($request->ids()) - count($ownIds);
+
+        return back()->with('status', 'submissions-reviewed')->with('bulkResult', $result);
     }
 
     private function assertOwnCampaign(Request $request, CampaignSubmission $submission): void

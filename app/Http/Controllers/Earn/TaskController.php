@@ -12,6 +12,7 @@ use App\Domain\Campaign\Services\CampaignPresenter;
 use App\Domain\Campaign\Services\ProofImageStore;
 use App\Domain\Campaign\Services\SubmissionService;
 use App\Domain\Campaign\Services\TaskQuery;
+use App\Domain\Campaign\Services\WorkerStats;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Campaign\SubmitTaskRequest;
 use Illuminate\Http\RedirectResponse;
@@ -31,6 +32,7 @@ final class TaskController extends Controller
         private readonly CampaignEligibility $eligibility,
         private readonly SubmissionService $submissions,
         private readonly CampaignPresenter $presenter,
+        private readonly WorkerStats $stats,
     ) {}
 
     public function index(Request $request): Response
@@ -38,11 +40,26 @@ final class TaskController extends Controller
         $user = $request->user();
         $problem = $this->eligibility->workerProblem($user);
 
+        $search = $request->query('q');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 100) : '';
+        $sort = $request->query('sort');
+        $sort = is_string($sort) && in_array($sort, TaskQuery::SORTS, true) ? $sort : 'reward';
+
+        $page = $problem === null ? $this->tasks->pageFor($user, $search, $sort) : null;
+
         return Inertia::render('tasks/index', [
             'blockedReason' => $problem?->message(),
-            'tasks' => $problem === null
-                ? $this->tasks->availableFor($user)->map(fn (Campaign $c): array => $this->presenter->task($c))->values()->all()
+            'tasks' => $page !== null
+                ? collect($page->items())->map(fn (Campaign $c): array => $this->presenter->task($c))->values()->all()
                 : [],
+            'filters' => ['q' => $search, 'sort' => $sort],
+            'pagination' => $page !== null ? [
+                'page' => $page->currentPage(),
+                'lastPage' => $page->lastPage(),
+                'total' => $page->total(),
+                'prevUrl' => $page->previousPageUrl(),
+                'nextUrl' => $page->nextPageUrl(),
+            ] : null,
         ]);
     }
 
@@ -66,6 +83,9 @@ final class TaskController extends Controller
             'canSubmit' => $available,
             'maxProofImages' => ProofImageStore::maxPerSubmission(),
             'maxProofImageKilobytes' => ProofImageStore::maxKilobytes(),
+            // How this advertiser has reviewed proof so far, so workers
+            // can judge the task before they spend time on it.
+            'advertiserRecord' => $this->stats->advertiserReviewRecord($campaign->advertiser_id),
             'submission' => $submission !== null ? $this->presenter->workerSubmission($submission) : null,
         ]);
     }

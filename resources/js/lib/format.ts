@@ -72,3 +72,20 @@ export function campaignCostPreview(reward: string, slots: string, fee: Platform
         total: microsToUsd(costMicros * BigInt(slots)),
     };
 }
+
+/** What adding `slots` slots costs at `costPerTask` (atomic micro-dollars), or null while the input isn't a whole number. */
+export function topUpCost(costPerTask: MoneyAmount, slots: string): string | null {
+    if (!/^\d+$/.test(slots)) {
+        return null;
+    }
+
+    return microsToUsd(BigInt(costPerTask.atomic) * BigInt(slots));
+}
+
+/** True when `amount` (a USD string like "1.50") is more than `available`. */
+export function exceedsBalance(amount: string, available: MoneyAmount): boolean {
+    const [whole, fraction = ''] = amount.split('.');
+    const micros = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0').slice(0, 6));
+
+    return micros > BigInt(available.atomic);
+}

@@ -276,3 +276,13 @@ test('advertiser and moderator pages can send a proof back', function () {
     $this->actingAs($moderator)->get('/admin/submissions?status=revision_requested')
         ->assertInertia(fn ($page) => $page->where('filter', 'revision_requested')->has('submissions', 1));
 });
+
+test('copying a campaign keeps its review time and screenshot count', function () {
+    $advertiser = $this->fundedAdvertiser();
+    $campaign = $this->campaignService()->create($advertiser, $this->campaignInput(reviewDays: 6, proofImagesRequired: 2));
+
+    $copy = $this->campaignService()->duplicate($advertiser, $campaign);
+
+    expect($copy->review_days)->toBe(6);
+    expect($copy->proof_images_required)->toBe(2);
+});

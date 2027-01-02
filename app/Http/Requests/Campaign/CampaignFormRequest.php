@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Http\Requests\Campaign;
 
 use App\Domain\Campaign\Data\CampaignInput;
+use App\Domain\Campaign\Enums\WorkerAudience;
 use App\Domain\Campaign\Services\ProofImageStore;
+use App\Domain\Campaign\Services\WorkerStats;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\Rule;
 
 /**
  * Field shape for creating or editing a draft campaign. Business limits
@@ -42,6 +45,9 @@ class CampaignFormRequest extends FormRequest
             'proof_images_required' => ['nullable', 'integer', 'min:0', 'max:'.ProofImageStore::maxPerSubmission()],
             'countries' => ['array', 'max:50'],
             'countries.*' => ['string', 'size:2', 'distinct', 'exists:countries,code'],
+            'worker_audience' => ['nullable', Rule::enum(WorkerAudience::class)],
+            'min_worker_level' => ['nullable', 'integer', 'min:0', 'max:'.WorkerStats::maxLevel()],
+            'daily_limit' => ['nullable', 'integer', 'min:1', 'max:'.(int) config('campaigns.max_slots')],
         ];
     }
 
@@ -78,6 +84,9 @@ class CampaignFormRequest extends FormRequest
             )),
             reviewDays: $this->filled('review_days') ? $this->integer('review_days') : null,
             proofImagesRequired: $this->filled('proof_images_required') ? $this->integer('proof_images_required') : 0,
+            workerAudience: WorkerAudience::tryFrom($this->string('worker_audience')->toString()) ?? WorkerAudience::Everyone,
+            minWorkerLevel: $this->integer('min_worker_level'),
+            dailyLimit: $this->filled('daily_limit') ? $this->integer('daily_limit') : null,
         );
     }
 }
