@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Wallet\Services;
 
+use App\Domain\Shared\Money\Currency;
+use App\Domain\Shared\Money\Money;
 use App\Domain\Wallet\Crypto\CryptoNetwork;
 use App\Domain\Wallet\Data\DepositLimits;
 use App\Domain\Wallet\Data\DepositMethod;
 use App\Domain\Wallet\Enums\DepositStatus;
 use App\Domain\Wallet\Models\DepositRequest;
+use App\Domain\Wallet\Models\DepositReturn;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -39,6 +42,7 @@ final class DepositPresenter
         $methods = $this->depositMethods->available($user->profile?->country_code);
 
         $history = DepositRequest::query()
+            ->with('returns')
             ->where('user_id', $user->id)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -112,6 +116,8 @@ final class DepositPresenter
                 'usdPegged' => $this->depositMethods->find($d->deposit_method)?->usdPegged ?? false,
                 'receivingAccount' => $this->depositMethods->find($d->deposit_method)?->account,
                 'reviewReason' => $d->review_reason,
+                'canCheckReturns' => $d->isOnline() && $d->status === DepositStatus::Approved
+                    && ($this->depositMethods->find($d->deposit_method)?->card ?? false),
                 'canCheck' => $d->isOnline() && in_array($d->status, [
                     DepositStatus::AwaitingPayment,
                     DepositStatus::Failed,
@@ -152,6 +158,17 @@ final class DepositPresenter
             'quotedRate' => $d->quoted_rate,
             'paymentExpiresAt' => $d->payment_expires_at?->toIso8601String(),
             'networkLabel' => CryptoNetwork::tryFrom((string) $d->network)?->label(),
+            'usdPegged' => $this->depositMethods->find($d->deposit_method)?->usdPegged ?? false,
+            'returns' => $d->returns->map(fn (DepositReturn $r): array => [
+                'id' => $r->id,
+                'kind' => $r->kind->value,
+                'kindLabel' => $r->kind->label(),
+                'amount' => WithdrawalPresenter::money($r->amount()),
+                'collected' => WithdrawalPresenter::money($r->collected()),
+                'owed' => WithdrawalPresenter::money(Money::fromAtomic($r->owedAtomic(), Currency::USD)),
+                'status' => $r->status->value,
+                'statusLabel' => $r->status->label(),
+            ])->values()->all(),
         ];
     }
 

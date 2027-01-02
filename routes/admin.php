@@ -123,6 +123,16 @@ Route::middleware(['auth', 'account.protected', 'verified'])->prefix('admin')->n
         ->middleware('permission:deposits.approve')
         ->name('deposits.reject');
 
+    // Card refunds and chargebacks: ask the provider again, or collect
+    // money still owed from the advertiser's advertising balance.
+    Route::post('/deposits/{deposit}/returns/check', [DepositQueueController::class, 'checkReturns'])
+        ->middleware(['permission:deposits.approve', 'throttle:30,1'])
+        ->name('deposits.returns.check');
+
+    Route::post('/deposit-returns/{depositReturn}/collect', [DepositQueueController::class, 'collectReturn'])
+        ->middleware(['permission:deposits.approve', 'throttle:30,1'])
+        ->name('deposits.returns.collect');
+
     // Support queue: support.view to read tickets and their screenshots,
     // support.respond to assign, reply, add notes and close;
     // SupportService re-checks it.

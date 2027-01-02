@@ -13,6 +13,7 @@ use App\Http\Controllers\LegalAcceptanceController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Notification\NotificationController;
 use App\Http\Controllers\Payment\NowPaymentsIpnController;
+use App\Http\Controllers\Payment\StripeWebhookController;
 use App\Http\Controllers\Payment\OnlineDepositReturnController;
 use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\NotificationPreferenceController;
@@ -65,6 +66,14 @@ Route::post('/payments/nowpayments/ipn', NowPaymentsIpnController::class)
     ->withoutMiddleware(ValidateCsrfToken::class)
     ->middleware('throttle:120,1')
     ->name('payments.nowpayments.ipn');
+
+// Stripe's signed webhook for card deposits: checkout results, refunds and
+// chargebacks. Like the NOWPayments callback it only triggers server-to-
+// server checks (see StripeWebhookController).
+Route::post('/payments/stripe/webhook', StripeWebhookController::class)
+    ->withoutMiddleware(ValidateCsrfToken::class)
+    ->middleware('throttle:300,1')
+    ->name('payments.stripe.webhook');
 
 // Order matters: auth -> account-status restriction -> email verification,
 // so a suspended/closed user gets the restriction response even if they

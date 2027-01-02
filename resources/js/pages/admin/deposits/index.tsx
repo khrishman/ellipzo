@@ -49,6 +49,19 @@ interface QueueItem {
     referenceUrl?: string | null;
     usdPegged?: boolean;
     receivingAccount?: string | null;
+    canCheckReturns?: boolean;
+    returns?: DepositReturnItem[];
+}
+
+interface DepositReturnItem {
+    id: string;
+    kind: 'refund' | 'chargeback';
+    kindLabel: string;
+    amount: MoneyAmount;
+    collected: MoneyAmount;
+    owed: MoneyAmount;
+    status: 'collected' | 'outstanding' | 'restored';
+    statusLabel: string;
 }
 
 interface DepositQueueProps {
@@ -57,6 +70,7 @@ interface DepositQueueProps {
     filters: string[];
     canProcess: boolean;
     defaultRate: string | null;
+    owedOnCardReturns?: MoneyAmount;
 }
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -72,6 +86,7 @@ const filterLabels: Record<string, string> = {
     failed: 'Payment not completed',
     rejected: 'Rejected',
     cancelled: 'Cancelled',
+    card_returns: 'Card refunds and chargebacks',
     all: 'All',
 };
 
@@ -171,7 +186,19 @@ function RejectForm({ item, onDone }: { item: QueueItem; onDone: () => void }) {
     );
 }
 
-export default function DepositQueue({ deposits, filter, filters, canProcess, defaultRate }: DepositQueueProps) {
+export default function DepositQueue({ deposits, filter, filters, canProcess, defaultRate, owedOnCardReturns }: DepositQueueProps) {
+    const [returnBusyId, setReturnBusyId] = useState<string | null>(null);
+
+    function checkReturns(id: string) {
+        setReturnBusyId(id);
+        router.post(`/admin/deposits/${id}/returns/check`, {}, { preserveScroll: true, onFinish: () => setReturnBusyId(null) });
+    }
+
+    function collectReturn(id: string) {
+        setReturnBusyId(id);
+        router.post(`/admin/deposit-returns/${id}/collect`, {}, { preserveScroll: true, onFinish: () => setReturnBusyId(null) });
+    }
+
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
     const [openForm, setOpenForm] = useState<{ id: string; kind: 'approve' | 'reject' } | null>(null);
     const [claimingId, setClaimingId] = useState<string | null>(null);
@@ -202,8 +229,14 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                         wallet.
                     </p>
                     <p className="text-body-sm mt-1 text-neutral-600">
-                        Online payments add themselves once eSewa or Khalti confirms them. They only come here when the provider's answer is unclear.
+                        Online payments add themselves once the provider (eSewa, Khalti, NOWPayments or the card provider) confirms them. They only
+                        come here when the provider's answer is unclear.
                     </p>
+                    {owedOnCardReturns && owedOnCardReturns.atomic !== '0' && (
+                        <p className="text-body-sm mt-1 font-medium text-danger-text" role="status">
+                            {owedOnCardReturns.formatted} {owedOnCardReturns.currency} is still owed by advertisers on card refunds and chargebacks.
+                        </p>
+                    )}
                 </div>
 
                 <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
@@ -300,6 +333,29 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                                 </p>
                                             )}
                                             {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
+                                            {item.returns?.map((ret) => (
+                                                <div key={ret.id} className="text-body-sm flex flex-wrap items-center gap-2 text-danger-text">
+                                                    <span>
+                                                        {ret.kindLabel} of {ret.amount.formatted} {ret.amount.currency}: {ret.statusLabel.toLowerCase()}
+                                                        {ret.status === 'outstanding' && (
+                                                            <>
+                                                                {' '}
+                                                                &middot; {ret.collected.formatted} taken, {ret.owed.formatted} {ret.owed.currency} still owed
+                                                            </>
+                                                        )}
+                                                    </span>
+                                                    {canProcess && ret.status === 'outstanding' && (
+                                                        <Button
+                                                            size="sm"
+                                                            variant="secondary"
+                                                            isLoading={returnBusyId === ret.id}
+                                                            onClick={() => collectReturn(ret.id)}
+                                                        >
+                                                            Collect now
+                                                        </Button>
+                                                    )}
+                                                </div>
+                                            ))}
                                             {item.isViewersOwn && isOpen && (
                                                 <p className="text-caption text-neutral-500">This is your own deposit.</p>
                                             )}
@@ -313,6 +369,16 @@ export default function DepositQueue({ deposits, filter, filters, canProcess, de
                                                     onClick={() => check(item.id)}
                                                 >
                                                     Check with {item.methodLabel}
+                                                </Button>
+                                            )}
+                                            {canProcess && item.canCheckReturns && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    isLoading={returnBusyId === item.id}
+                                                    onClick={() => checkReturns(item.id)}
+                                                >
+                                                    Check refunds and chargebacks
                                                 </Button>
                                             )}
                                             {claimable && (

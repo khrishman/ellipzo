@@ -4,11 +4,17 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Domain\Shared\Money\Currency;
+use App\Domain\Shared\Money\Money;
+use App\Domain\Wallet\Enums\DepositReturnStatus;
 use App\Domain\Wallet\Enums\DepositStatus;
 use App\Domain\Wallet\Exceptions\DepositException;
 use App\Domain\Wallet\Models\DepositRequest;
+use App\Domain\Wallet\Models\DepositReturn;
 use App\Domain\Wallet\Services\DepositPresenter;
+use App\Domain\Wallet\Services\DepositReturnService;
 use App\Domain\Wallet\Services\DepositService;
+use App\Domain\Wallet\Services\WithdrawalPresenter;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ApproveDepositRequest;
 use App\Http\Requests\Admin\RejectDepositRequest;
@@ -30,11 +36,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 final class DepositQueueController extends Controller
 {
-    private const array FILTERS = ['open', 'awaiting_payment', 'approved', 'failed', 'rejected', 'cancelled', 'all'];
+    private const array FILTERS = ['open', 'awaiting_payment', 'approved', 'failed', 'rejected', 'cancelled', 'card_returns', 'all'];
 
     public function __construct(
         private readonly DepositService $deposits,
         private readonly DepositPresenter $presenter,
+        private readonly DepositReturnService $returns,
     ) {}
 
     public function index(Request $request): Response
@@ -42,11 +49,15 @@ final class DepositQueueController extends Controller
         $status = $request->query('status');
         $status = is_string($status) && in_array($status, self::FILTERS, true) ? $status : 'open';
 
-        $query = DepositRequest::query()->with(['user:id,name,email', 'claimer:id,name', 'processor:id,name']);
+        $query = DepositRequest::query()->with(['user:id,name,email', 'claimer:id,name', 'processor:id,name', 'returns']);
 
         $query = match ($status) {
             'open' => $query->whereIn('status', [DepositStatus::Pending->value, DepositStatus::Processing->value])
                 ->orderBy('created_at')->orderBy('id'),
+            // Card deposits with a refund or chargeback, money still owed first.
+            'card_returns' => $query->whereHas('returns')
+                ->orderByDesc(DepositReturn::query()->selectRaw('count(*)')->whereColumn('deposit_returns.deposit_request_id', 'deposit_requests.id')->where('status', DepositReturnStatus::Outstanding->value))
+                ->orderByDesc('created_at')->orderByDesc('id'),
             'all' => $query->orderByDesc('created_at')->orderByDesc('id'),
             default => $query->where('status', $status)->orderByDesc('created_at')->orderByDesc('id'),
         };
@@ -57,7 +68,32 @@ final class DepositQueueController extends Controller
             'filters' => self::FILTERS,
             'canProcess' => $request->user()->can(DepositService::PERMISSION_PROCESS),
             'defaultRate' => $this->deposits->defaultRate(),
+            'owedOnCardReturns' => WithdrawalPresenter::money(Money::fromAtomic($this->returns->owedTotalAtomic(), Currency::USD)),
         ]);
+    }
+
+    /**
+     * Asks the card provider again about refunds and chargebacks on one
+     * credited card deposit, and records anything new.
+     */
+    public function checkReturns(DepositRequest $deposit): RedirectResponse
+    {
+        abort_unless($deposit->isOnline() && $deposit->status === DepositStatus::Approved, 404);
+
+        if (! $this->returns->sync($deposit)) {
+            return back()->withErrors(['deposit' => 'We couldn\'t reach the card provider just now. Nothing was changed; try again in a few minutes.']);
+        }
+
+        return back()->with('status', 'deposit-returns-checked');
+    }
+
+    /**
+     * Takes money still owed on a refund or chargeback from the
+     * advertiser's advertising balance, as far as it goes.
+     */
+    public function collectReturn(Request $request, DepositReturn $depositReturn): RedirectResponse
+    {
+        return $this->attempt(fn () => $this->returns->collect($depositReturn, $request->user()), 'deposit-return-collected');
     }
 
     public function claim(Request $request, DepositRequest $deposit): RedirectResponse
