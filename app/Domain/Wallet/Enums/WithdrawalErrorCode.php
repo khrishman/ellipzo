@@ -35,6 +35,12 @@ enum WithdrawalErrorCode: string
     case MethodNotInCountry = 'method_not_in_country';
     case OwnDepositAddress = 'own_deposit_address';
     case InvalidTransactionHash = 'invalid_transaction_hash';
+    case WithProvider = 'with_provider';
+    case ProviderNotReady = 'provider_not_ready';
+    case ProviderUnavailable = 'provider_unavailable';
+    case ProviderCodeRejected = 'provider_code_rejected';
+    case ProviderStillSending = 'provider_still_sending';
+    case NothingToSend = 'nothing_to_send';
     case OpenRiskFlags = 'open_risk_flags';
 
     public function message(): string
@@ -64,6 +70,12 @@ enum WithdrawalErrorCode: string
             self::MethodNotInCountry => 'That payout method is not offered in your country.',
             self::OwnDepositAddress => 'That is one of Ellipzo\'s own deposit addresses. Enter your own wallet address.',
             self::InvalidTransactionHash => 'Enter the transaction hash of the transfer you sent on this network.',
+            self::WithProvider => 'This withdrawal was sent to the payout provider. Wait for its answer, or move it back to manual payment first.',
+            self::ProviderNotReady => 'Automatic payouts are not set up for this payout method.',
+            self::ProviderUnavailable => 'The payout provider could not be reached, and nothing was sent. Try again in a few minutes.',
+            self::ProviderCodeRejected => 'The payout provider did not accept that code. Check the code in your 2FA app or email and try again.',
+            self::ProviderStillSending => 'The payout provider may still send this payout. Check its dashboard, and try again once it shows the payout as failed or cancelled.',
+            self::NothingToSend => 'None of the chosen withdrawals can be sent automatically right now.',
             self::OpenRiskFlags => 'This account has fraud flags waiting for review. Clear or confirm them on the Risk page first.',
         };
     }

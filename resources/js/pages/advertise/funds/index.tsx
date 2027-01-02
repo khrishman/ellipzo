@@ -23,6 +23,7 @@ interface DepositMethod {
     network: string | null;
     networkLabel: string | null;
     usdPegged: boolean;
+    card?: boolean;
     limits?: Limits;
 }
 
@@ -54,6 +55,18 @@ interface DepositItem {
     credited: MoneyAmount | null;
     rejectionReason: string | null;
     canCancel: boolean;
+    usdPegged?: boolean;
+    returns?: DepositReturnItem[];
+}
+
+interface DepositReturnItem {
+    id: string;
+    kind: 'refund' | 'chargeback';
+    kindLabel: string;
+    amount: MoneyAmount;
+    owed: MoneyAmount;
+    status: 'collected' | 'outstanding' | 'restored';
+    statusLabel: string;
 }
 
 interface FundsProps {
@@ -157,6 +170,7 @@ export default function Funds({
     const generalError = (errors as Record<string, string | undefined>).deposit ?? (online.errors as Record<string, string | undefined>).deposit;
     const currency = selectedMethod?.currency ?? 'NPR';
     const pegged = selectedMethod?.usdPegged ?? false;
+    const card = selectedMethod?.card ?? false;
     const methodLimits = selectedMethod?.limits ?? limits;
     const returnMessage = returnStatus ? returnMessages[returnStatus] : undefined;
     const estimate = pegged ? null : estimateUsd(online.data.amount, quotedRate);
@@ -295,7 +309,13 @@ export default function Funds({
                                         aria-describedby="online-amount-hint"
                                         className="focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
                                     />
-                                    {pegged ? (
+                                    {card ? (
+                                        <p id="online-amount-hint" className="text-caption mt-1.5 text-neutral-500">
+                                            Between {trimAmount(methodLimits.minimum)} and {trimAmount(methodLimits.maximumPerRequest)} USD. You'll
+                                            pay on our card provider's secure checkout page by card, Apple Pay or Google Pay, and the money is added
+                                            as soon as the payment is confirmed. We never see your card number.
+                                        </p>
+                                    ) : pegged ? (
                                         <p id="online-amount-hint" className="text-caption mt-1.5 text-neutral-500">
                                             Between {trimAmount(methodLimits.minimum)} and {trimAmount(methodLimits.maximumPerRequest)} USD. We'll
                                             show you a {currency} address on {selectedMethod.networkLabel} and the exact amount to send.
@@ -320,7 +340,7 @@ export default function Funds({
                                     {online.errors.amount && <p className="text-body-sm mt-1.5 text-danger-text">{online.errors.amount}</p>}
                                 </div>
                                 <Button type="submit" isLoading={online.processing}>
-                                    {pegged ? `Get a ${selectedMethod.label} address` : `Pay with ${selectedMethod.label}`}
+                                    {card ? 'Pay by card' : pegged ? `Get a ${selectedMethod.label} address` : `Pay with ${selectedMethod.label}`}
                                 </Button>
                             </form>
                         )}
@@ -479,7 +499,7 @@ export default function Funds({
                                         {item.online ? (
                                             <p className="text-caption text-neutral-500">
                                                 Paid online &middot; order {item.reference}
-                                                {item.status === 'awaiting_payment' && item.quotedRate && !item.networkLabel && (
+                                                {item.status === 'awaiting_payment' && item.quotedRate && !item.networkLabel && !item.usdPegged && (
                                                     <>
                                                         {' '}
                                                         &middot; at {item.quotedRate} {item.currency} per USD
@@ -500,7 +520,7 @@ export default function Funds({
                                                         for {item.receivedAmount} {item.currency}
                                                     </>
                                                 )}
-                                                {item.receivedAmount && item.exchangeRate && !item.networkLabel && (
+                                                {item.receivedAmount && item.exchangeRate && !item.networkLabel && !item.usdPegged && (
                                                     <>
                                                         {' '}
                                                         for {item.receivedAmount} {item.currency} at {item.exchangeRate} {item.currency} per USD
@@ -509,6 +529,18 @@ export default function Funds({
                                             </p>
                                         )}
                                         {item.rejectionReason && <p className="text-body-sm text-danger-text">Reason: {item.rejectionReason}</p>}
+                                        {item.returns?.map((ret) => (
+                                            <p key={ret.id} className="text-body-sm text-danger-text">
+                                                {ret.kindLabel} of {ret.amount.formatted} {ret.amount.currency}: {ret.statusLabel.toLowerCase()}
+                                                {ret.status === 'outstanding' && (
+                                                    <>
+                                                        {' '}
+                                                        ({ret.owed.formatted} {ret.owed.currency} will be taken from your advertising balance when it
+                                                        has money again)
+                                                    </>
+                                                )}
+                                            </p>
+                                        ))}
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                         {item.payUrl && (

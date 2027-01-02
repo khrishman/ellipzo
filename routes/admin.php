@@ -129,6 +129,25 @@ Route::middleware(['auth', 'account.protected', 'verified', 'staff.two_factor'])
         ->middleware('permission:withdrawals.approve')
         ->name('payouts.clear-review');
 
+    // Automatic payouts through a payout provider (NOWPayments): send a
+    // batch, confirm it with its 2FA code, ask again, or take a request
+    // back to pay by hand.
+    Route::post('/payouts/provider/send', [PayoutQueueController::class, 'sendToProvider'])
+        ->middleware(['permission:withdrawals.approve', 'throttle:10,1'])
+        ->name('payouts.provider.send');
+
+    Route::post('/payouts/provider/confirm', [PayoutQueueController::class, 'confirmProviderBatch'])
+        ->middleware(['permission:withdrawals.approve', 'throttle:10,1'])
+        ->name('payouts.provider.confirm');
+
+    Route::post('/payouts/{withdrawal}/provider/check', [PayoutQueueController::class, 'checkProvider'])
+        ->middleware(['permission:withdrawals.approve', 'throttle:30,1'])
+        ->name('payouts.provider.check');
+
+    Route::post('/payouts/{withdrawal}/provider/manual', [PayoutQueueController::class, 'moveToManual'])
+        ->middleware('permission:withdrawals.approve')
+        ->name('payouts.provider.manual');
+
     // Deposit queue: deposits.review to see requests and open proof
     // screenshots, deposits.approve to act; DepositService re-checks it.
     Route::get('/deposits', [DepositQueueController::class, 'index'])
@@ -154,6 +173,16 @@ Route::middleware(['auth', 'account.protected', 'verified', 'staff.two_factor'])
     Route::post('/deposits/{deposit}/reject', [DepositQueueController::class, 'reject'])
         ->middleware('permission:deposits.approve')
         ->name('deposits.reject');
+
+    // Card refunds and chargebacks: ask the provider again, or collect
+    // money still owed from the advertiser's advertising balance.
+    Route::post('/deposits/{deposit}/returns/check', [DepositQueueController::class, 'checkReturns'])
+        ->middleware(['permission:deposits.approve', 'throttle:30,1'])
+        ->name('deposits.returns.check');
+
+    Route::post('/deposit-returns/{depositReturn}/collect', [DepositQueueController::class, 'collectReturn'])
+        ->middleware(['permission:deposits.approve', 'throttle:30,1'])
+        ->name('deposits.returns.collect');
 
     // Support queue: support.view to read tickets and their screenshots,
     // support.respond to assign, reply, add notes and close;

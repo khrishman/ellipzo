@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Wallet\Data;
 
 use App\Domain\Wallet\Contracts\DepositGateway;
+use App\Domain\Wallet\Contracts\RefundableDepositGateway;
 use App\Domain\Wallet\Crypto\CryptoNetwork;
 use App\Domain\Wallet\Services\MinorAmount;
 use InvalidArgumentException;
@@ -23,6 +24,10 @@ use InvalidArgumentException;
  * wallet address on that network, and the manual reference is the
  * transaction hash. A USD-pegged method (USDT, USDC) is credited one USD
  * per coin, so no exchange rate is asked for.
+ *
+ * A card method (card) is paid online only, on the card provider's own
+ * checkout page, in USD. Its gateway must handle refunds and chargebacks
+ * (RefundableDepositGateway).
  */
 final readonly class DepositMethod
 {
@@ -47,6 +52,7 @@ final readonly class DepositMethod
         public ?int $minimumMinor = null,
         public ?int $maximumMinor = null,
         public ?string $gatewayCurrency = null,
+        public bool $card = false,
     ) {
         if (preg_match('/^[a-z0-9_-]{1,40}$/', $key) !== 1) {
             throw new InvalidArgumentException('Deposit method keys must be 1-40 lowercase letters, digits, dashes or underscores.');
@@ -66,6 +72,11 @@ final readonly class DepositMethod
 
         if ($gateway !== null && ! is_subclass_of($gateway, DepositGateway::class)) {
             throw new InvalidArgumentException("Deposit method [{$key}] gateway must implement ".DepositGateway::class.'.');
+        }
+
+        if ($card && ($manualEnabled || $currency !== 'USD' || ! $usdPegged || $network !== null
+            || ($gateway !== null && ! is_subclass_of($gateway, RefundableDepositGateway::class)))) {
+            throw new InvalidArgumentException("Card deposit method [{$key}] must be online only, in USD, USD-pegged, with a gateway that implements ".RefundableDepositGateway::class.'.');
         }
     }
 
@@ -107,6 +118,7 @@ final readonly class DepositMethod
             minimumMinor: self::limit($config['minimum'] ?? null, $key, 'minimum'),
             maximumMinor: self::limit($config['maximum_per_request'] ?? null, $key, 'maximum_per_request'),
             gatewayCurrency: $gatewayCurrency === '' ? null : $gatewayCurrency,
+            card: (bool) ($config['card'] ?? false),
         );
     }
 
@@ -185,6 +197,7 @@ final readonly class DepositMethod
             'network' => $this->network?->value,
             'networkLabel' => $this->network?->label(),
             'usdPegged' => $this->usdPegged,
+            'card' => $this->card,
         ];
     }
 

@@ -261,6 +261,10 @@ final class WithdrawalService
                     return $locked;
                 }
 
+                if ($locked->isWithProvider()) {
+                    throw WithdrawalException::because(WithdrawalErrorCode::WithProvider);
+                }
+
                 if (! $this->claimHasExpired($locked)) {
                     throw WithdrawalException::because(WithdrawalErrorCode::ClaimedByAnother);
                 }
@@ -316,6 +320,10 @@ final class WithdrawalService
                 throw WithdrawalException::because(WithdrawalErrorCode::HeldForReview);
             }
 
+            if ($locked->isWithProvider()) {
+                throw WithdrawalException::because(WithdrawalErrorCode::WithProvider);
+            }
+
             $method = $this->methodFor($locked);
             $normalisedReference = $method->normaliseReference($reference);
 
@@ -368,6 +376,78 @@ final class WithdrawalService
     }
 
     /**
+     * Records a payout the provider reports as finished, with its
+     * transaction hash. Called only by ProviderPayoutService, with the
+     * provider's answer already matched to this request (batch, payout id,
+     * address, coin and amount). The staff member who sent and confirmed
+     * the batch is recorded as the one who paid it.
+     */
+    public function markPaidFromProvider(WithdrawalRequest $withdrawal, string $hash, int $payoutMinor): WithdrawalRequest
+    {
+        return $this->inLockedTransaction($withdrawal, function (WithdrawalRequest $locked) use ($hash, $payoutMinor): WithdrawalRequest {
+            if ($locked->status === WithdrawalStatus::Paid) {
+                return $locked;
+            }
+
+            if ($locked->status !== WithdrawalStatus::Processing || ! $locked->isWithProvider() || $locked->claimed_by === null) {
+                throw WithdrawalException::because(WithdrawalErrorCode::InvalidState);
+            }
+
+            if ($locked->isHeldForReview()) {
+                throw WithdrawalException::because(WithdrawalErrorCode::HeldForReview);
+            }
+
+            $method = $this->methodFor($locked);
+            $reference = $method->normaliseReference($hash);
+
+            if ($reference === null) {
+                throw WithdrawalException::because(WithdrawalErrorCode::InvalidTransactionHash);
+            }
+
+            $referenceTaken = WithdrawalRequest::query()
+                ->whereIn('payout_method', $this->payoutMethods->keysInScope($method->accountScope()))
+                ->whereKeyNot($locked->id)
+                ->where('external_reference', $reference)
+                ->exists();
+
+            if ($referenceTaken) {
+                throw WithdrawalException::because(WithdrawalErrorCode::DuplicateReference);
+            }
+
+            $sender = User::query()->findOrFail($locked->claimed_by);
+            $accounts = $this->walletAccountProvisioner->provisionUserAccountsWithinTransaction($locked->user()->firstOrFail());
+            $clearing = $this->walletAccountProvisioner->providerClearingAccount($method->clearingAccountIdentifier());
+
+            $before = $this->auditState($locked);
+
+            $settlement = $this->postSettlement($locked, $method, $sender, $accounts->earningHeld->id, $clearing->id);
+
+            $locked->status = WithdrawalStatus::Paid;
+            $locked->settlement_transaction_id = $settlement->id;
+            $locked->external_reference = $reference;
+            $locked->payout_amount_minor = $payoutMinor;
+            $locked->payout_currency = $method->payoutCurrency;
+            $locked->payout_decimals = $method->payoutDecimals;
+            $locked->processed_by = $sender->id;
+            $locked->paid_at = Carbon::now();
+            $locked->provider_status = 'finished';
+            $locked->provider_checked_at = Carbon::now();
+
+            try {
+                $locked->save();
+            } catch (UniqueConstraintViolationException $exception) {
+                throw WithdrawalException::because(WithdrawalErrorCode::DuplicateReference, $exception);
+            }
+
+            $this->audit($sender, 'withdrawal.paid', $locked, $before, 'Payout sent by '.$locked->provider.' and confirmed finished');
+
+            $this->notifier->withdrawalPaid($locked);
+
+            return $locked;
+        });
+    }
+
+    /**
      * Returns the locked money to the user's available balance. The reason
      * is shown to the user, so it should say what they can do about it.
      */
@@ -386,6 +466,10 @@ final class WithdrawalService
 
             if (! $locked->status->isOpen()) {
                 throw WithdrawalException::because(WithdrawalErrorCode::InvalidState);
+            }
+
+            if ($locked->isWithProvider()) {
+                throw WithdrawalException::because(WithdrawalErrorCode::WithProvider);
             }
 
             if ($locked->status === WithdrawalStatus::Processing

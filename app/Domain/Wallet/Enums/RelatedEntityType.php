@@ -18,4 +18,6 @@ enum RelatedEntityType: string
     case ReversalRequest = 'reversal_request';
     case WalletAccount = 'wallet_account';
     case Referral = 'referral';
+    case DepositReturn = 'deposit_return';
+    case OfferwallConversion = 'offerwall_conversion';
 }

@@ -61,7 +61,9 @@ final class WithdrawalPresenter
      */
     public function presentQueue(Collection $rows, User $viewer): array
     {
-        return $rows->map(function (WithdrawalRequest $w) use ($viewer): array {
+        $providers = app(ProviderPayoutService::class);
+
+        return $rows->map(function (WithdrawalRequest $w) use ($viewer, $providers): array {
             return [
                 ...$this->baseItem($w),
                 'user' => [
@@ -85,6 +87,15 @@ final class WithdrawalPresenter
                 'payoutAmount' => $w->payout_amount_minor !== null
                     ? WithdrawalService::formatPayoutMinor($w->payout_amount_minor, $w->payout_decimals ?? 2).' '.$w->payout_currency
                     : null,
+                'provider' => $w->provider,
+                'providerBatchId' => $w->provider_batch_id,
+                'providerStatus' => $w->provider_status,
+                'providerError' => $w->provider_error,
+                'providerConfirmed' => $w->provider_verified_at !== null,
+                'providerSentAt' => $w->provider_sent_at?->toIso8601String(),
+                'providerCheckedAt' => $w->provider_checked_at?->toIso8601String(),
+                'canSendToProvider' => $viewer->can(WithdrawalService::PERMISSION_PROCESS) && $providers->canSend($w, $viewer),
+                'canMoveToManual' => $viewer->can(WithdrawalService::PERMISSION_PROCESS) && $w->user_id !== $viewer->id && $providers->canMoveToManual($w),
             ];
         })->all();
     }

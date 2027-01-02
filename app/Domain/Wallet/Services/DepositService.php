@@ -275,6 +275,10 @@ final class DepositService
             throw DepositException::because(DepositErrorCode::MethodNotInCountry);
         }
 
+        if ($method->card && app(DepositReturnService::class)->blocksCardFor($user)) {
+            throw DepositException::because(DepositErrorCode::CardPaymentsClosed);
+        }
+
         $deposit = DB::transaction(function () use ($user, $method, $amountMinor, $rate, $limits): DepositRequest {
             return DepositWriteContext::run(function () use ($user, $method, $amountMinor, $rate, $limits): DepositRequest {
                 $accounts = $this->walletAccountProvisioner->provisionUserAccountsWithinTransaction($user);

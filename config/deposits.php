@@ -3,6 +3,7 @@
 use App\Domain\Wallet\Gateways\EsewaGateway;
 use App\Domain\Wallet\Gateways\KhaltiGateway;
 use App\Domain\Wallet\Gateways\NowPaymentsGateway;
+use App\Domain\Wallet\Gateways\StripeCheckoutGateway;
 
 /*
 |--------------------------------------------------------------------------
@@ -49,12 +50,31 @@ use App\Domain\Wallet\Gateways\NowPaymentsGateway;
 | code for the coin on that network. Off until the merchant account is
 | approved and its keys are set below.
 |
+| Card payments ("card" => true) go through the card provider named by
+| DEPOSIT_CARD_PROVIDER (see card_providers below). The advertiser pays on
+| the provider's own checkout page (card, Apple Pay, Google Pay) in USD and
+| is credited one USD per dollar. Off until the provider account is live
+| and its keys are set: DEPOSIT_CARD_ONLINE=true. Refunds and chargebacks
+| on a credited card payment are taken back from the advertising balance
+| (see DepositReturnService).
+|
 */
+
+/*
+| Card providers Ellipzo can use, by name. Each class implements
+| RefundableDepositGateway, so another provider (for example a Nepali
+| bank's card gateway) only needs a new class added here.
+*/
+$cardProviders = [
+    'stripe' => StripeCheckoutGateway::class,
+];
 
 $cryptoCountries = env('DEPOSIT_CRYPTO_COUNTRIES', '');
 $cryptoExceptCountries = env('DEPOSIT_CRYPTO_EXCEPT_COUNTRIES', 'NP');
 
 return [
+    'card_providers' => $cardProviders,
+
     'methods' => [
         'esewa' => [
             'label' => 'eSewa',
@@ -137,6 +157,25 @@ return [
             'minimum' => env('DEPOSIT_CRYPTO_MINIMUM', '10'),
             'maximum_per_request' => env('DEPOSIT_CRYPTO_MAXIMUM', '5000'),
         ],
+
+        'card' => [
+            'label' => 'Card, Apple Pay or Google Pay',
+            'enabled' => (bool) env('DEPOSIT_CARD_ENABLED', true),
+            'manual' => false,
+            'online' => (bool) env('DEPOSIT_CARD_ONLINE', false),
+            'card' => true,
+            'gateway' => $cardProviders[env('DEPOSIT_CARD_PROVIDER', 'stripe')] ?? null,
+            'currency' => 'USD',
+            'usd_pegged' => true,
+            'account' => null,
+            'account_name' => 'Ellipzo',
+            'reference_label' => 'Payment ID',
+            'countries' => env('DEPOSIT_CARD_COUNTRIES', ''),
+            'except_countries' => env('DEPOSIT_CARD_EXCEPT_COUNTRIES', ''),
+            // Timebucks takes card deposits from $20.
+            'minimum' => env('DEPOSIT_CARD_MINIMUM', '20'),
+            'maximum_per_request' => env('DEPOSIT_CARD_MAXIMUM', '2000'),
+        ],
     ],
 
     // NPR per 1 USD used when staff approve a deposit without typing a
@@ -199,6 +238,22 @@ return [
             'ipn_secret' => env('NOWPAYMENTS_IPN_SECRET'),
             'base_url' => env('NOWPAYMENTS_BASE_URL'),
         ],
+
+        // Stripe Checkout for card deposits. secret_key starts sk_test_
+        // (test mode, never used when APP_ENV=production) or sk_live_.
+        // webhook_secret (whsec_...) is the signing secret of the webhook
+        // endpoint added in the Stripe dashboard for
+        // https://<your domain>/payments/stripe/webhook; without it no
+        // webhook is accepted and the schedule's checks alone pick payments
+        // up (refunds and chargebacks then wait for deposits:collect-returns).
+        'stripe' => [
+            'secret_key' => env('STRIPE_SECRET_KEY'),
+            'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+            'webhook_tolerance_seconds' => (int) env('STRIPE_WEBHOOK_TOLERANCE_SECONDS', 300),
+            'statement_descriptor_suffix' => env('STRIPE_STATEMENT_DESCRIPTOR_SUFFIX', 'ELLIPZO ADS'),
+            'api_version' => env('STRIPE_API_VERSION'),
+            'base_url' => env('STRIPE_BASE_URL'),
+        ],
     ],
 
     'online' => [
@@ -215,5 +270,15 @@ return [
         'review_after_hours' => (int) env('DEPOSIT_ONLINE_REVIEW_AFTER_HOURS', 24),
 
         'timeout_seconds' => (int) env('DEPOSIT_GATEWAY_TIMEOUT_SECONDS', 15),
+    ],
+
+    // Refunds and chargebacks on card deposits. deposits:collect-returns
+    // asks the card provider again about card deposits credited within
+    // recheck_days (catching any webhook that never arrived) and takes
+    // whatever is still owed from advertising balances that have money
+    // again. An advertiser with any chargeback, or money still owed, can't
+    // start a new card payment.
+    'returns' => [
+        'recheck_days' => (int) env('DEPOSIT_RETURNS_RECHECK_DAYS', 120),
     ],
 ];

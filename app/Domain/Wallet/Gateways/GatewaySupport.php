@@ -34,7 +34,8 @@ final class GatewaySupport
 
         $value = trim((string) $value);
 
-        return preg_match('/^[A-Za-z0-9-]{3,100}$/', $value) === 1 ? $value : null;
+        // Underscores too: Stripe's ids look like pi_3Nx... and re_3Nx...
+        return preg_match('/^[A-Za-z0-9_-]{3,100}$/', $value) === 1 ? $value : null;
     }
 
     /**

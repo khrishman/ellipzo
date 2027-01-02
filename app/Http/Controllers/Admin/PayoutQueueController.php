@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Domain\Wallet\Enums\WithdrawalStatus;
 use App\Domain\Wallet\Exceptions\WithdrawalException;
 use App\Domain\Wallet\Models\WithdrawalRequest;
+use App\Domain\Wallet\Services\ProviderPayoutService;
 use App\Domain\Wallet\Services\WithdrawalPresenter;
 use App\Domain\Wallet\Services\WithdrawalService;
 use App\Http\Controllers\Controller;
@@ -30,6 +31,7 @@ final class PayoutQueueController extends Controller
     public function __construct(
         private readonly WithdrawalService $withdrawals,
         private readonly WithdrawalPresenter $presenter,
+        private readonly ProviderPayoutService $providerPayouts,
     ) {}
 
     public function index(Request $request): Response
@@ -51,7 +53,56 @@ final class PayoutQueueController extends Controller
             'filter' => $status,
             'filters' => self::FILTERS,
             'canProcess' => $request->user()->can(WithdrawalService::PERMISSION_PROCESS),
+            'providerBalances' => $request->user()->can(WithdrawalService::PERMISSION_PROCESS) && $status === 'open'
+                ? $this->providerPayouts->balances()
+                : [],
         ]);
+    }
+
+    /**
+     * Sends the chosen waiting requests to the payout provider as one
+     * batch. Nothing is paid until the batch is confirmed with its code.
+     */
+    public function sendToProvider(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'withdrawals' => ['required', 'array', 'min:1', 'max:100'],
+            'withdrawals.*' => ['string', 'max:40'],
+        ]);
+
+        try {
+            $batch = $this->providerPayouts->send($request->user(), array_values($validated['withdrawals']));
+        } catch (WithdrawalException $exception) {
+            return back()->withErrors(['withdrawal' => $exception->getMessage()]);
+        }
+
+        return back()->with('status', $batch === null ? 'provider-unconfirmed' : 'provider-batch-created');
+    }
+
+    public function confirmProviderBatch(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'batch' => ['required', 'string', 'max:100'],
+            'code' => ['required', 'string', 'max:20'],
+        ]);
+
+        return $this->attempt(fn () => $this->providerPayouts->verify($request->user(), $validated['batch'], $validated['code']), 'provider-batch-confirmed');
+    }
+
+    public function checkProvider(WithdrawalRequest $withdrawal): RedirectResponse
+    {
+        abort_if($withdrawal->provider_batch_id === null, 404);
+
+        if (! $this->providerPayouts->sync($withdrawal->provider_batch_id)) {
+            return back()->withErrors(['withdrawal' => 'The payout provider could not be reached just now. Try again in a few minutes.']);
+        }
+
+        return back()->with('status', 'provider-checked');
+    }
+
+    public function moveToManual(Request $request, WithdrawalRequest $withdrawal): RedirectResponse
+    {
+        return $this->attempt(fn () => $this->providerPayouts->moveToManual($request->user(), $withdrawal), 'provider-moved-to-manual');
     }
 
     public function claim(Request $request, WithdrawalRequest $withdrawal): RedirectResponse

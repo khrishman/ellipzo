@@ -39,6 +39,14 @@ interface QueueItem {
     amountToSend?: MoneyAmount;
     networkLabel?: string | null;
     referenceUrl?: string | null;
+    provider?: string | null;
+    providerBatchId?: string | null;
+    providerStatus?: string | null;
+    providerError?: string | null;
+    providerConfirmed?: boolean;
+    providerSentAt?: string | null;
+    canSendToProvider?: boolean;
+    canMoveToManual?: boolean;
 }
 
 interface PayoutQueueProps {
@@ -46,6 +54,47 @@ interface PayoutQueueProps {
     filter: string;
     filters: string[];
     canProcess: boolean;
+    providerBalances?: Record<string, Record<string, string> | null>;
+}
+
+function ConfirmBatchForm({ batchId, count }: { batchId: string; count: number }) {
+    const { data, setData, post, processing, errors } = useForm({ batch: batchId, code: '' });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        post('/admin/payouts/provider/confirm', { preserveScroll: true });
+    }
+
+    return (
+        <form
+            onSubmit={submit}
+            className="space-y-2 rounded-md border border-warning-border bg-warning-bg p-3"
+            aria-label={`Confirm batch ${batchId}`}
+        >
+            <p className="text-body-sm text-neutral-800">
+                Batch {batchId} ({count} {count === 1 ? 'payout' : 'payouts'}) is waiting for its 2FA code. Nothing is sent until you confirm it, and
+                NOWPayments cancels an unconfirmed batch after about an hour.
+            </p>
+            <label htmlFor={`code-${batchId}`} className="text-label block text-neutral-700">
+                Code from your NOWPayments 2FA app, or the one NOWPayments emailed
+            </label>
+            <div className="flex flex-wrap gap-2">
+                <input
+                    id={`code-${batchId}`}
+                    required
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    value={data.code}
+                    onChange={(e) => setData('code', e.target.value)}
+                    className="focus-ring block w-40 rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900"
+                />
+                <Button type="submit" size="sm" isLoading={processing}>
+                    Confirm and send
+                </Button>
+            </div>
+            {errors.code && <p className="text-body-sm text-danger-text">{errors.code}</p>}
+        </form>
+    );
 }
 
 const dateFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -196,8 +245,39 @@ function ClearReviewForm({ item, onDone }: { item: QueueItem; onDone: () => void
     );
 }
 
-export default function PayoutQueue({ withdrawals, filter, filters, canProcess }: PayoutQueueProps) {
+export default function PayoutQueue({ withdrawals, filter, filters, canProcess, providerBalances = {} }: PayoutQueueProps) {
     const { errors } = usePage<{ errors: Record<string, string> }>().props;
+    const [selected, setSelected] = useState<string[]>([]);
+    const [sending, setSending] = useState(false);
+    const [providerBusyId, setProviderBusyId] = useState<string | null>(null);
+    const sendable = withdrawals.filter((item) => item.canSendToProvider);
+    const unconfirmedBatches = Object.entries(
+        withdrawals.reduce<Record<string, number>>((batches, item) => {
+            if (item.provider && item.providerBatchId && !item.providerConfirmed && item.status === 'processing') {
+                batches[item.providerBatchId] = (batches[item.providerBatchId] ?? 0) + 1;
+            }
+
+            return batches;
+        }, {}),
+    );
+
+    function toggle(id: string) {
+        setSelected((current) => (current.includes(id) ? current.filter((value) => value !== id) : [...current, id]));
+    }
+
+    function sendSelected() {
+        setSending(true);
+        router.post(
+            '/admin/payouts/provider/send',
+            { withdrawals: selected },
+            { preserveScroll: true, onSuccess: () => setSelected([]), onFinish: () => setSending(false) },
+        );
+    }
+
+    function providerAction(id: string, action: 'check' | 'manual') {
+        setProviderBusyId(id);
+        router.post(`/admin/payouts/${id}/provider/${action}`, {}, { preserveScroll: true, onFinish: () => setProviderBusyId(null) });
+    }
     const [openForm, setOpenForm] = useState<{ id: string; kind: 'pay' | 'reject' | 'clear' } | null>(null);
     const [claimingId, setClaimingId] = useState<string | null>(null);
 
@@ -230,6 +310,42 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                     ))}
                 </div>
 
+                {canProcess && (sendable.length > 0 || unconfirmedBatches.length > 0) && (
+                    <section className="space-y-3 rounded-lg border border-neutral-200 bg-white p-4" aria-label="Automatic payouts">
+                        <h2 className="text-label text-neutral-900">Automatic payouts</h2>
+                        {Object.entries(providerBalances).map(([provider, balances]) => (
+                            <p key={provider} className="text-body-sm text-neutral-600">
+                                {provider === 'nowpayments' ? 'NOWPayments' : provider} balance:{' '}
+                                {balances === null
+                                    ? 'could not be read just now'
+                                    : Object.entries(balances)
+                                          .map(([coin, amount]) => `${amount} ${coin.toUpperCase()}`)
+                                          .join(', ') || 'empty'}
+                            </p>
+                        ))}
+                        {sendable.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-body-sm text-neutral-700">
+                                    Tick the crypto requests to send from Ellipzo&apos;s NOWPayments balance, then confirm the batch with its code.
+                                </p>
+                                <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    onClick={() => setSelected(selected.length === sendable.length ? [] : sendable.map((item) => item.id))}
+                                >
+                                    {selected.length === sendable.length ? 'Clear selection' : `Select all (${sendable.length})`}
+                                </Button>
+                                <Button size="sm" disabled={selected.length === 0} isLoading={sending} onClick={sendSelected}>
+                                    Send {selected.length > 0 ? selected.length : ''} with NOWPayments
+                                </Button>
+                            </div>
+                        )}
+                        {unconfirmedBatches.map(([batchId, count]) => (
+                            <ConfirmBatchForm key={batchId} batchId={batchId} count={count} />
+                        ))}
+                    </section>
+                )}
+
                 {errors?.withdrawal && (
                     <p className="text-body-sm rounded-md border border-danger-text px-4 py-3 text-danger-text" role="alert">
                         {errors.withdrawal}
@@ -242,22 +358,32 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                     <ul className="space-y-3">
                         {withdrawals.map((item) => {
                             const isOpen = item.status === 'pending' || item.status === 'processing';
+                            const withProvider = Boolean(item.provider) && item.status === 'processing';
                             const claimable =
                                 canProcess &&
                                 !item.isViewersOwn &&
+                                !withProvider &&
                                 (item.status === 'pending' || (item.status === 'processing' && item.claimExpired && !item.claimedByViewer));
-                            const canFinish = canProcess && item.status === 'processing' && item.claimedByViewer && !item.heldForReview;
+                            const canFinish =
+                                canProcess && item.status === 'processing' && item.claimedByViewer && !item.heldForReview && !withProvider;
                             const canClearReview = canProcess && !item.isViewersOwn && isOpen && item.heldForReview;
                             const canReject =
                                 canProcess &&
                                 !item.isViewersOwn &&
                                 isOpen &&
+                                !withProvider &&
                                 (item.status === 'pending' || item.claimedByViewer || item.claimExpired);
 
                             return (
                                 <li key={item.id} className="rounded-lg border border-neutral-200 bg-white p-4">
                                     <div className="flex flex-wrap items-start justify-between gap-3">
                                         <div className="space-y-1">
+                                            {item.canSendToProvider && (
+                                                <label className="text-body-sm flex items-center gap-2 text-neutral-700">
+                                                    <input type="checkbox" checked={selected.includes(item.id)} onChange={() => toggle(item.id)} />
+                                                    Send with NOWPayments
+                                                </label>
+                                            )}
                                             <p className="text-body font-medium text-neutral-900">
                                                 {item.amount.formatted} {item.amount.currency} &middot; {item.methodLabel} ({item.payoutMode})
                                                 &middot; {item.destination}
@@ -304,11 +430,46 @@ export default function PayoutQueue({ withdrawals, filter, filters, canProcess }
                                                     Hold cleared by {item.reviewClearedBy}: {item.reviewReason}
                                                 </p>
                                             )}
+                                            {item.provider && (
+                                                <p className="text-caption text-neutral-500">
+                                                    Sent with {item.provider === 'nowpayments' ? 'NOWPayments' : item.provider}
+                                                    {item.providerStatus && <> &middot; says {item.providerStatus}</>}
+                                                    {item.status === 'processing' && !item.providerConfirmed && item.providerBatchId && (
+                                                        <> &middot; waiting for the batch code</>
+                                                    )}
+                                                    {item.providerBatchId && <> &middot; batch {item.providerBatchId}</>}
+                                                </p>
+                                            )}
+                                            {item.providerError && isOpen && (
+                                                <p className="text-body-sm font-medium text-danger-text" role="status">
+                                                    {item.providerError}
+                                                </p>
+                                            )}
                                             {item.isViewersOwn && isOpen && (
                                                 <p className="text-caption text-neutral-500">This is your own request.</p>
                                             )}
                                         </div>
                                         <div className="flex flex-wrap gap-2">
+                                            {canProcess && withProvider && item.providerBatchId && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    isLoading={providerBusyId === item.id}
+                                                    onClick={() => providerAction(item.id, 'check')}
+                                                >
+                                                    Check with NOWPayments
+                                                </Button>
+                                            )}
+                                            {item.canMoveToManual && (
+                                                <Button
+                                                    size="sm"
+                                                    variant="secondary"
+                                                    isLoading={providerBusyId === item.id}
+                                                    onClick={() => providerAction(item.id, 'manual')}
+                                                >
+                                                    Pay by hand instead
+                                                </Button>
+                                            )}
                                             {claimable && (
                                                 <Button size="sm" isLoading={claimingId === item.id} onClick={() => claim(item.id)}>
                                                     Claim

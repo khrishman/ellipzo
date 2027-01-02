@@ -8,6 +8,7 @@ use App\Http\Controllers\Advertise\SubmissionReviewController;
 use App\Http\Controllers\Advertise\WorkerListController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Earn\MySubmissionsController;
+use App\Http\Controllers\Earn\OfferwallController;
 use App\Http\Controllers\Earn\ProofImageController;
 use App\Http\Controllers\Earn\TaskController;
 use App\Http\Controllers\HelpController;
@@ -15,7 +16,10 @@ use App\Http\Controllers\LegalAcceptanceController;
 use App\Http\Controllers\LegalController;
 use App\Http\Controllers\Notification\NotificationController;
 use App\Http\Controllers\Payment\NowPaymentsIpnController;
+use App\Http\Controllers\Payment\NowPaymentsPayoutIpnController;
+use App\Http\Controllers\Payment\OfferwallPostbackController;
 use App\Http\Controllers\Payment\OnlineDepositReturnController;
+use App\Http\Controllers\Payment\StripeWebhookController;
 use App\Http\Controllers\PublicPageController;
 use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\NotificationPreferenceController;
@@ -66,6 +70,27 @@ Route::post('/payments/nowpayments/ipn', NowPaymentsIpnController::class)
     ->middleware('throttle:120,1')
     ->name('payments.nowpayments.ipn');
 
+// NOWPayments' signed payout callback (see NowPaymentsPayoutIpnController).
+Route::post('/payments/nowpayments/payout-ipn', NowPaymentsPayoutIpnController::class)
+    ->withoutMiddleware(ValidateCsrfToken::class)
+    ->middleware('throttle:120,1')
+    ->name('payments.nowpayments.payout-ipn');
+
+// Offerwall postbacks (surveys and offers). Signed by each provider; see
+// OfferwallPostbackController. GET because that is how offerwalls call.
+Route::get('/postbacks/offerwalls/{provider}', OfferwallPostbackController::class)
+    ->where('provider', '[a-z0-9-]{1,40}')
+    ->middleware('throttle:600,1')
+    ->name('postbacks.offerwalls');
+
+// Stripe's signed webhook for card deposits: checkout results, refunds and
+// chargebacks. Like the NOWPayments callback it only triggers server-to-
+// server checks (see StripeWebhookController).
+Route::post('/payments/stripe/webhook', StripeWebhookController::class)
+    ->withoutMiddleware(ValidateCsrfToken::class)
+    ->middleware('throttle:300,1')
+    ->name('payments.stripe.webhook');
+
 // Order matters: auth -> account-status restriction -> email verification,
 // so a suspended/closed user gets the restriction response even if they
 // are also unverified - verified via reflection on the live middleware
@@ -85,6 +110,7 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
 
     // Earn: the worker's task list, task pages and their own submissions.
     Route::get('/tasks', [TaskController::class, 'index'])->name('tasks.index');
+    Route::get('/earn/offers', [OfferwallController::class, 'index'])->name('earn.offers');
     Route::get('/tasks/{campaign}', [TaskController::class, 'show'])->name('tasks.show');
     Route::post('/tasks/{campaign}/submissions', [TaskController::class, 'submit'])
         ->middleware('throttle:20,1')

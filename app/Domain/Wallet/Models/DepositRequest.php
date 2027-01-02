@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 /**
@@ -105,6 +106,14 @@ class DepositRequest extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Refunds and chargebacks on this deposit (card payments only).
+     */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(DepositReturn::class, 'deposit_request_id')->orderBy('created_at')->orderBy('id');
     }
 
     public function claimer(): BelongsTo

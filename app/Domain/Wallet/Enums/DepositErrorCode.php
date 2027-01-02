@@ -34,6 +34,7 @@ enum DepositErrorCode: string
     case GatewayUnavailable = 'gateway_unavailable';
     case MethodNotInCountry = 'method_not_in_country';
     case InvalidTransactionHash = 'invalid_transaction_hash';
+    case CardPaymentsClosed = 'card_payments_closed';
 
     public function message(): string
     {
@@ -61,6 +62,7 @@ enum DepositErrorCode: string
             self::GatewayUnavailable => 'We couldn\'t open the payment page just now, and nothing was charged. Please try again in a few minutes.',
             self::MethodNotInCountry => 'That deposit method is not offered in your country.',
             self::InvalidTransactionHash => 'Enter the transaction hash (TxID) of your transfer on this network, copied from your wallet or a block explorer.',
+            self::CardPaymentsClosed => 'Card payments are closed on your account because of an earlier refund or chargeback. Please use another method, or contact support.',
         };
     }
 }
