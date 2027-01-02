@@ -12,3 +12,4 @@ Schedule::command('campaigns:process')->everyFifteenMinutes()->withoutOverlappin
 Schedule::command('deposits:check-online')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('deposits:collect-returns')->hourly()->withoutOverlapping();
 Schedule::command('payouts:check-provider')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('offerwalls:mature')->everyFifteenMinutes()->withoutOverlapping();
