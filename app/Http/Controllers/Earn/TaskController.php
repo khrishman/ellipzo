@@ -13,6 +13,8 @@ use App\Domain\Campaign\Services\ProofImageStore;
 use App\Domain\Campaign\Services\SubmissionService;
 use App\Domain\Campaign\Services\TaskQuery;
 use App\Domain\Campaign\Services\WorkerStats;
+use App\Domain\Risk\Enums\RiskEvent;
+use App\Domain\Risk\Services\RiskSignalRecorder;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Campaign\SubmitTaskRequest;
 use Illuminate\Http\RedirectResponse;
@@ -103,6 +105,8 @@ final class TaskController extends Controller
         } catch (CampaignException $exception) {
             return back()->withErrors(['task' => $exception->getMessage()]);
         }
+
+        app(RiskSignalRecorder::class)->record($request->user(), RiskEvent::TaskSubmitted, $request);
 
         return redirect()->route('tasks.show', $campaign)->with('status', 'submission-sent');
     }

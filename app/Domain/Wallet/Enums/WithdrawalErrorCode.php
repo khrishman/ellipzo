@@ -35,6 +35,7 @@ enum WithdrawalErrorCode: string
     case MethodNotInCountry = 'method_not_in_country';
     case OwnDepositAddress = 'own_deposit_address';
     case InvalidTransactionHash = 'invalid_transaction_hash';
+    case OpenRiskFlags = 'open_risk_flags';
 
     public function message(): string
     {
@@ -63,6 +64,7 @@ enum WithdrawalErrorCode: string
             self::MethodNotInCountry => 'That payout method is not offered in your country.',
             self::OwnDepositAddress => 'That is one of Ellipzo\'s own deposit addresses. Enter your own wallet address.',
             self::InvalidTransactionHash => 'Enter the transaction hash of the transfer you sent on this network.',
+            self::OpenRiskFlags => 'This account has fraud flags waiting for review. Clear or confirm them on the Risk page first.',
         };
     }
 }

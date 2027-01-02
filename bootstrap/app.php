@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountCanAccessProtectedRoutes;
+use App\Http\Middleware\EnsureDeviceCookie;
+use App\Http\Middleware\EnsureStaffTwoFactor;
 use App\Http\Middleware\HandleInertiaRequests;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
@@ -19,13 +21,19 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
+            EnsureDeviceCookie::class,
             HandleInertiaRequests::class,
         ]);
+        // Set by the site's own script (resources/js/lib/device.ts): a
+        // short hash of screen size, time zone and similar browser traits,
+        // used only for fraud checks. Plain text, so it is not encrypted.
+        $middleware->encryptCookies(except: ['ellipzo_fp']);
         $middleware->alias([
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,
             'account.protected' => EnsureAccountCanAccessProtectedRoutes::class,
+            'staff.two_factor' => EnsureStaffTwoFactor::class,
         ]);
         // ThrottleRequests is one of Laravel's own priority-sorted
         // middleware; PermissionMiddleware is not. Without an explicit

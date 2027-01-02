@@ -20,6 +20,7 @@ use App\Http\Controllers\PublicPageController;
 use App\Http\Controllers\Referral\ReferralController;
 use App\Http\Controllers\Settings\NotificationPreferenceController;
 use App\Http\Controllers\Settings\ProfileController;
+use App\Http\Controllers\Settings\SecurityController;
 use App\Http\Controllers\Support\SupportTicketController;
 use App\Http\Controllers\Wallet\TransactionHistoryController;
 use App\Http\Controllers\Wallet\WithdrawalController;
@@ -168,6 +169,13 @@ Route::middleware(['auth', 'account.protected', 'verified'])->group(function () 
         ->name('notifications.open');
     Route::get('/settings/notifications', [NotificationPreferenceController::class, 'edit'])->name('settings.notifications.edit');
     Route::patch('/settings/notifications', [NotificationPreferenceController::class, 'update'])->name('settings.notifications.update');
+
+    // Two-step login (authenticator app) and recovery codes.
+    Route::get('/settings/security', [SecurityController::class, 'show'])->name('settings.security.show');
+    Route::post('/settings/security/two-factor', [SecurityController::class, 'start'])->middleware('throttle:10,1')->name('settings.security.two-factor.start');
+    Route::post('/settings/security/two-factor/confirm', [SecurityController::class, 'confirm'])->middleware('throttle:10,1')->name('settings.security.two-factor.confirm');
+    Route::post('/settings/security/two-factor/recovery-codes', [SecurityController::class, 'regenerate'])->middleware('throttle:10,1')->name('settings.security.two-factor.recovery-codes');
+    Route::delete('/settings/security/two-factor', [SecurityController::class, 'destroy'])->middleware('throttle:10,1')->name('settings.security.two-factor.destroy');
 
     Route::get('/settings/profile', [ProfileController::class, 'edit'])->name('settings.profile.edit');
     Route::patch('/settings/profile', [ProfileController::class, 'update'])->name('settings.profile.update');

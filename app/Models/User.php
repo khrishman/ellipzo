@@ -15,7 +15,7 @@ use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
@@ -57,7 +57,18 @@ class User extends Authenticatable implements MustVerifyEmail
             // account_status is deliberately absent from $fillable above -
             // App\Support\AccountStatusTransitioner is the only write path.
             'account_status' => AccountStatus::class,
+            // Two-step login (App\Support\TwoFactor\TwoFactorAuthenticator
+            // is the only writer). Encrypted with the app key.
+            'two_factor_secret' => 'encrypted',
+            'two_factor_recovery_codes' => 'encrypted:array',
+            'two_factor_confirmed_at' => 'datetime',
+            'two_factor_last_step' => 'integer',
         ];
+    }
+
+    public function hasTwoFactorEnabled(): bool
+    {
+        return $this->two_factor_confirmed_at !== null && is_string($this->two_factor_secret) && $this->two_factor_secret !== '';
     }
 
     public function profile(): HasOne

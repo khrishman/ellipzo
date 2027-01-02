@@ -7,6 +7,9 @@ namespace App\Domain\Admin\Services;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
 use App\Domain\Referral\Models\Referral;
+use App\Domain\Risk\Enums\RiskFlagStatus;
+use App\Domain\Risk\Models\RiskFlag;
+use App\Domain\Risk\Services\RiskFlagService;
 use App\Domain\Shared\Money\Currency;
 use App\Domain\Shared\Money\Money;
 use App\Domain\Support\Models\SupportTicket;
@@ -149,6 +152,9 @@ final class AdminUserPresenter
                 'viewSupport' => $viewer->can('support.view'),
                 'manageStaff' => $viewer->can('staff.manage'),
             ],
+            'risk' => $viewer->can(RiskFlagService::PERMISSION) ? [
+                'openFlags' => RiskFlag::query()->where('user_id', $user->id)->where('status', RiskFlagStatus::Open->value)->count(),
+            ] : null,
         ];
     }
 

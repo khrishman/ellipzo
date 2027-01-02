@@ -4,6 +4,8 @@ import { createInertiaApp } from '@inertiajs/react';
 import type { ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
 
+import { setDeviceFingerprintCookie } from './lib/device';
+
 const appName = import.meta.env.VITE_APP_NAME || 'Ellipzo';
 
 createInertiaApp({
@@ -20,5 +22,8 @@ createInertiaApp({
     },
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />);
+
+        // Fraud checks only; a failure here must never break the page.
+        void setDeviceFingerprintCookie().catch(() => undefined);
     },
 });
