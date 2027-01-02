@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent, ReactElement, ReactNode } from 'react';
 
@@ -228,9 +228,9 @@ export default function Funds({
 
                 <p className="text-body-sm text-neutral-600">
                     Want unused money back?{' '}
-                    <Link href="/support/new?category=deposit" className="focus-ring rounded-sm text-brand-700 underline">
+                    <a href="/support/new?category=deposit" className="focus-ring rounded-sm text-brand-700 underline">
                         Ask for a refund
-                    </Link>{' '}
+                    </a>{' '}
                     from your available balance. Our team handles each refund by hand.
                 </p>
 
