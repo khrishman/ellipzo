@@ -8,6 +8,7 @@ use App\Domain\Campaign\Enums\CampaignErrorCode;
 use App\Domain\Campaign\Exceptions\CampaignException;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
+use App\Domain\Campaign\Models\CampaignTopUp;
 use App\Domain\Shared\Money\Money;
 use App\Domain\Wallet\Data\PostLedgerEntryCommand;
 use App\Domain\Wallet\Data\PostLedgerTransactionCommand;
@@ -27,6 +28,7 @@ use Illuminate\Support\Str;
  * LedgerPostingEngine::post():
  *
  *   approve campaign   fund_reservation       advertiser advertising_available -> advertising_reserved (budget)
+ *   add slots (live)   fund_reservation       advertiser advertising_available -> advertising_reserved (slots x cost per task)
  *   approve submission submission_settlement  advertiser advertising_reserved  -> worker earning_pending (worker amount)
  *                                                                               + platform platform_fee (fee, if any)
  *   hold period ends   earning_maturity       worker earning_pending           -> worker earning_available
@@ -74,6 +76,33 @@ final class CampaignLedger
         }
     }
 
+    /**
+     * Reserves the budget for slots added to a live campaign. One posting
+     * per top-up row, so a retried request can't charge twice.
+     */
+    public function reserveTopUp(Campaign $campaign, CampaignTopUp $topUp, User $actor): void
+    {
+        $this->assertInTransaction();
+
+        $advertiser = $this->provisioner->provisionUserAccountsWithinTransaction($this->advertiserOf($campaign));
+
+        try {
+            $this->post(
+                LedgerTransactionType::FundReservation,
+                'fund_reservation:campaign_top_up:'.$topUp->id,
+                'Campaign slots added',
+                $actor,
+                RelatedEntityType::Campaign,
+                $campaign->id,
+                $advertiser->advertisingAvailable->id,
+                $advertiser->advertisingReserved->id,
+                $topUp->amount(),
+            );
+        } catch (InsufficientBalanceException $exception) {
+            throw CampaignException::because(CampaignErrorCode::TopUpNotCovered, $exception);
+        }
+    }
+
     public function releaseUnusedBudget(Campaign $campaign, Money $amount, ?User $actor): void
     {
         $this->assertInTransaction();
@@ -116,7 +145,7 @@ final class CampaignLedger
         );
     }
 
-    public function settleSubmission(Campaign $campaign, CampaignSubmission $submission, User $actor): void
+    public function settleSubmission(Campaign $campaign, CampaignSubmission $submission, ?User $actor): void
     {
         $this->assertInTransaction();
 

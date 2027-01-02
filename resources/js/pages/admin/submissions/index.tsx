@@ -2,6 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import { useState } from 'react';
 import type { ReactElement, ReactNode } from 'react';
 
+import { BulkReviewBar } from '@/components/domain/bulk-review-bar';
 import { SubmissionReviewCard } from '@/components/domain/submission-review-card';
 import AdminLayout from '@/layouts/admin-layout';
 import { cn } from '@/lib/utils';
@@ -13,10 +14,19 @@ interface AdminSubmissionsProps {
     filters: string[];
 }
 
-const filterLabels: Record<string, string> = { pending: 'Waiting', approved: 'Approved', rejected: 'Rejected', all: 'All' };
+const filterLabels: Record<string, string> = {
+    pending: 'Waiting',
+    revision_requested: 'Sent back',
+    approved: 'Approved',
+    rejected: 'Rejected',
+    all: 'All',
+};
 
 export default function AdminSubmissions({ submissions, filter, filters }: AdminSubmissionsProps) {
     const [notice, setNotice] = useState<string | null>(null);
+    const [selected, setSelected] = useState<string[]>([]);
+    const pendingIds = submissions.filter((s) => s.canReview).map((s) => s.id);
+    const toggle = (id: string) => setSelected((current) => (current.includes(id) ? current.filter((x) => x !== id) : [...current, id]));
 
     return (
         <>
@@ -50,6 +60,13 @@ export default function AdminSubmissions({ submissions, filter, filters }: Admin
                     </p>
                 )}
 
+                <BulkReviewBar
+                    action="/admin/submissions/bulk"
+                    selected={selected.filter((id) => pendingIds.includes(id))}
+                    allIds={pendingIds}
+                    onSelectionChange={setSelected}
+                />
+
                 {submissions.length === 0 ? (
                     <p className="text-body-sm text-neutral-500">No submissions here.</p>
                 ) : (
@@ -61,6 +78,8 @@ export default function AdminSubmissions({ submissions, filter, filters }: Admin
                                 actionBase="/admin/submissions"
                                 showCampaign
                                 onDone={setNotice}
+                                selected={selected.includes(submission.id)}
+                                onToggleSelected={() => toggle(submission.id)}
                             />
                         ))}
                     </ul>

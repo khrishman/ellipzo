@@ -1,10 +1,12 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import type { FormEvent, ReactElement, ReactNode } from 'react';
 
+import { WorkerAudienceFields } from '@/components/domain/worker-audience-fields';
 import { Button } from '@/components/ui/button';
 import AppLayout from '@/layouts/app-layout';
 import { campaignCostPreview, isoToLocalInput, localInputToIso } from '@/lib/format';
 import type { PlatformFeeSetting } from '@/lib/format';
+import type { WorkerAudience, WorkerLevelRule } from '@/types/campaigns';
 
 interface CampaignFormValues {
     title: string;
@@ -15,14 +17,27 @@ interface CampaignFormValues {
     slots: string;
     starts_at: string;
     ends_at: string;
+    review_days: string;
+    proof_images_required: string;
     countries: string[];
+    worker_audience: WorkerAudience;
+    min_worker_level: string;
+    daily_limit: string;
 }
 
 interface CampaignFormProps {
     campaign: { id: string; status: string; reviewNote: string | null } | null;
     values: CampaignFormValues | null;
     countryOptions: { code: string; name: string }[];
-    limits: { minReward: string; maxReward: string; maxSlots: number; platformFee: PlatformFeeSetting };
+    limits: {
+        minReward: string;
+        maxReward: string;
+        maxSlots: number;
+        reviewDays: { default: number; min: number; max: number };
+        maxProofImages: number;
+        platformFee: PlatformFeeSetting;
+        levels?: WorkerLevelRule[];
+    };
 }
 
 const inputClass = 'focus-ring mt-1.5 block w-full rounded-md border border-neutral-300 px-3 py-2 text-sm text-neutral-900';
@@ -38,7 +53,12 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
         slots: values?.slots ?? '',
         starts_at: isoToLocalInput(values?.starts_at),
         ends_at: isoToLocalInput(values?.ends_at),
+        review_days: values?.review_days ?? String(limits.reviewDays.default),
+        proof_images_required: values?.proof_images_required ?? '0',
         countries: values?.countries ?? [],
+        worker_audience: values?.worker_audience ?? 'everyone',
+        min_worker_level: values?.min_worker_level ?? '0',
+        daily_limit: values?.daily_limit ?? '',
     });
     const generalError = (errors as Record<string, string | undefined>).campaign;
     const cost = campaignCostPreview(data.reward, data.slots, limits.platformFee);
@@ -238,6 +258,50 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
                         </div>
                     </div>
 
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div>
+                            <label htmlFor="review_days" className="text-label block text-neutral-700">
+                                Days to review each proof
+                            </label>
+                            <input
+                                id="review_days"
+                                required
+                                type="number"
+                                min={limits.reviewDays.min}
+                                max={limits.reviewDays.max}
+                                value={data.review_days}
+                                onChange={(e) => setData('review_days', e.target.value)}
+                                aria-describedby="review-days-hint"
+                                className={inputClass}
+                            />
+                            <p id="review-days-hint" className="text-caption mt-1.5 text-neutral-500">
+                                Proof you don&apos;t review in time is approved and paid automatically. Between {limits.reviewDays.min} and{' '}
+                                {limits.reviewDays.max} days.
+                            </p>
+                            {errors.review_days && <p className="text-body-sm mt-1.5 text-danger-text">{errors.review_days}</p>}
+                        </div>
+                        <div>
+                            <label htmlFor="proof_images_required" className="text-label block text-neutral-700">
+                                Screenshots required
+                            </label>
+                            <input
+                                id="proof_images_required"
+                                required
+                                type="number"
+                                min={0}
+                                max={limits.maxProofImages}
+                                value={data.proof_images_required}
+                                onChange={(e) => setData('proof_images_required', e.target.value)}
+                                aria-describedby="proof-images-hint"
+                                className={inputClass}
+                            />
+                            <p id="proof-images-hint" className="text-caption mt-1.5 text-neutral-500">
+                                How many screenshots each worker must upload (0 to {limits.maxProofImages}). Only you and our team can see them.
+                            </p>
+                            {errors.proof_images_required && <p className="text-body-sm mt-1.5 text-danger-text">{errors.proof_images_required}</p>}
+                        </div>
+                    </div>
+
                     <fieldset>
                         <legend className="text-label text-neutral-700">Countries</legend>
                         <p className="text-caption mt-1 text-neutral-500">Leave all unticked to show the task in every country we support.</p>
@@ -259,6 +323,17 @@ export default function CampaignForm({ campaign, values, countryOptions, limits 
                         )}
                         {errors.countries && <p className="text-body-sm mt-1.5 text-danger-text">{errors.countries}</p>}
                     </fieldset>
+
+                    <WorkerAudienceFields
+                        audience={data.worker_audience}
+                        minLevel={data.min_worker_level}
+                        levels={limits.levels ?? []}
+                        onAudienceChange={(value) => setData('worker_audience', value)}
+                        onMinLevelChange={(value) => setData('min_worker_level', value)}
+                        dailyLimit={data.daily_limit}
+                        onDailyLimitChange={(value) => setData('daily_limit', value)}
+                        errors={errors}
+                    />
 
                     <Button type="submit" isLoading={processing}>
                         {isEdit ? 'Save changes' : 'Save draft'}

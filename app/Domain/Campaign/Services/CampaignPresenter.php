@@ -4,13 +4,19 @@ declare(strict_types=1);
 
 namespace App\Domain\Campaign\Services;
 
+use App\Domain\Campaign\Data\WorkerStatsData;
 use App\Domain\Campaign\Enums\CampaignStatus;
 use App\Domain\Campaign\Enums\PlatformFeeMode;
 use App\Domain\Campaign\Enums\SubmissionStatus;
+use App\Domain\Campaign\Enums\WorkerAudience;
+use App\Domain\Campaign\Enums\WorkerListType;
 use App\Domain\Campaign\Models\Campaign;
 use App\Domain\Campaign\Models\CampaignSubmission;
+use App\Domain\Campaign\Models\CampaignSubmissionImage;
+use App\Domain\Campaign\Models\CampaignTopUp;
 use App\Domain\Shared\Money\Money;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * Shapes campaign and submission data for pages. Workers only ever see
@@ -21,6 +27,31 @@ use Illuminate\Support\Carbon;
  */
 final class CampaignPresenter
 {
+    public function __construct(
+        private readonly WorkerStats $workerStats,
+        private readonly WorkerListService $workerLists,
+    ) {}
+
+    /**
+     * Review cards for many submissions, with each worker's stats (and,
+     * for an advertiser, which of their lists the worker is on) loaded
+     * in two queries.
+     *
+     * @param  Collection<int, CampaignSubmission>  $submissions
+     * @return list<array<string, mixed>>
+     */
+    public function reviewSubmissions(Collection $submissions, bool $asStaff, ?int $advertiserId = null): array
+    {
+        $workerIds = $submissions->pluck('worker_id')->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        $stats = $this->workerStats->forMany($workerIds);
+        $lists = $advertiserId !== null ? $this->workerLists->listsFor($advertiserId, $workerIds) : [];
+
+        return $submissions
+            ->map(fn (CampaignSubmission $s): array => $this->reviewSubmission($s, $asStaff, $stats[$s->worker_id] ?? null, $lists[$s->worker_id] ?? null))
+            ->values()
+            ->all();
+    }
+
     /**
      * @return array{atomic: string, formatted: string, currency: string}
      */
@@ -77,8 +108,21 @@ final class CampaignPresenter
             'instructions' => $campaign->instructions,
             'proofInstructions' => $campaign->proof_instructions,
             'taskUrl' => $campaign->task_url,
+            'reviewDays' => $campaign->review_days,
+            'proofImagesRequired' => $campaign->proof_images_required,
             'countries' => $campaign->countries->map(fn ($country): array => ['code' => $country->code, 'name' => $country->name])->values()->all(),
             'reviewNote' => $campaign->review_note,
+            'workerAudience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
+            'workerAudienceLabel' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->label(),
+            'minWorkerLevel' => (int) $campaign->min_worker_level,
+            'dailyLimit' => $campaign->daily_limit,
+            'topUps' => $campaign->topUps()->orderByDesc('created_at')->limit(50)->get()
+                ->map(fn (CampaignTopUp $t): array => [
+                    'id' => $t->id,
+                    'slotsAdded' => $t->slots_added,
+                    'amount' => self::money($t->amount()),
+                    'createdAt' => self::date($t->created_at),
+                ])->values()->all(),
             'submittedAt' => self::date($campaign->submitted_at),
             'activatedAt' => self::date($campaign->activated_at),
             'finishedAt' => self::date($campaign->finished_at),
@@ -97,7 +141,9 @@ final class CampaignPresenter
             'canSubmit' => $campaign->status === CampaignStatus::Draft,
             'canPause' => $campaign->status === CampaignStatus::Active,
             'canResume' => $campaign->status === CampaignStatus::Paused && ! $campaign->hasEnded(),
-            'canFinish' => in_array($campaign->status, [CampaignStatus::Active, CampaignStatus::Paused], true),
+            'canFinish' => $campaign->isLive(),
+            'canChangeLive' => $campaign->isLive(),
+            'canDuplicate' => $campaign->status !== CampaignStatus::Draft,
         ];
     }
 
@@ -119,7 +165,45 @@ final class CampaignPresenter
             'slots' => (string) $campaign->slots,
             'starts_at' => self::date($campaign->starts_at) ?? '',
             'ends_at' => self::date($campaign->ends_at) ?? '',
+            'review_days' => (string) $campaign->review_days,
+            'proof_images_required' => (string) $campaign->proof_images_required,
             'countries' => $campaign->countries->pluck('code')->values()->all(),
+            'worker_audience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
+            'min_worker_level' => (string) $campaign->min_worker_level,
+            'daily_limit' => $campaign->daily_limit !== null ? (string) $campaign->daily_limit : '',
+        ];
+    }
+
+    /**
+     * Form values for changing a live campaign.
+     *
+     * @return array<string, mixed>
+     */
+    public function liveFormValues(Campaign $campaign): array
+    {
+        $campaign->loadMissing('countries:code');
+
+        return [
+            'add_slots' => '0',
+            'ends_at' => self::date($campaign->ends_at) ?? '',
+            'countries' => $campaign->countries->pluck('code')->values()->all(),
+            'worker_audience' => ($campaign->worker_audience ?? WorkerAudience::Everyone)->value,
+            'min_worker_level' => (string) $campaign->min_worker_level,
+            'daily_limit' => $campaign->daily_limit !== null ? (string) $campaign->daily_limit : '',
+        ];
+    }
+
+    /**
+     * A worker's track record as advertisers and staff see it.
+     *
+     * @return array{level: int, approved: int, approvalRate: int|null}
+     */
+    public static function workerStats(WorkerStatsData $stats): array
+    {
+        return [
+            'level' => $stats->level,
+            'approved' => $stats->approved,
+            'approvalRate' => $stats->approvalRatePercent(),
         ];
     }
 
@@ -140,6 +224,8 @@ final class CampaignPresenter
             $item['instructions'] = $campaign->instructions;
             $item['proofInstructions'] = $campaign->proof_instructions;
             $item['taskUrl'] = $campaign->task_url;
+            $item['reviewDays'] = $campaign->review_days;
+            $item['proofImagesRequired'] = $campaign->proof_images_required;
         }
 
         return $item;
@@ -154,6 +240,7 @@ final class CampaignPresenter
     {
         return [
             'id' => $submission->id,
+            'campaignId' => $submission->campaign_id,
             'campaignTitle' => $submission->campaign?->title ?? '',
             'status' => $submission->status->value,
             'statusLabel' => $submission->status->label(),
@@ -163,16 +250,29 @@ final class CampaignPresenter
             'availableAt' => self::date($submission->available_at),
             'isAvailable' => $submission->matured_at !== null,
             'rejectionReason' => $submission->rejection_reason,
+            'reviewDueAt' => self::date($submission->review_due_at),
+            'autoApproved' => $submission->auto_approved,
+            'revisionNote' => $submission->revision_note,
+            'revisionDueAt' => self::date($submission->revision_due_at),
+            'canResubmit' => $submission->status === SubmissionStatus::RevisionRequested
+                && ($submission->revision_due_at === null || $submission->revision_due_at->isFuture()),
+            'images' => $this->images($submission),
         ];
     }
 
     /**
      * A reviewer's view. $asStaff adds the worker's name and email.
+     * $stats adds the worker's level and approval rate, and $list which of
+     * the advertiser's lists they're on (advertiser pages only).
      *
      * @return array<string, mixed>
      */
-    public function reviewSubmission(CampaignSubmission $submission, bool $asStaff): array
-    {
+    public function reviewSubmission(
+        CampaignSubmission $submission,
+        bool $asStaff,
+        ?WorkerStatsData $stats = null,
+        ?WorkerListType $list = null,
+    ): array {
         $worker = $submission->worker;
 
         return [
@@ -189,12 +289,35 @@ final class CampaignPresenter
                 'username' => $worker?->profile?->username,
                 'name' => $asStaff ? $worker?->name : null,
                 'email' => $asStaff ? $worker?->email : null,
+                'stats' => $stats !== null ? self::workerStats($stats) : null,
+                'list' => $asStaff ? null : $list?->value,
             ],
             'submittedAt' => self::date($submission->created_at),
             'reviewedAt' => self::date($submission->reviewed_at),
             'rejectionReason' => $submission->rejection_reason,
+            'reviewDueAt' => self::date($submission->review_due_at),
+            'autoApproved' => $submission->auto_approved,
+            'revisionNote' => $submission->revision_note,
+            'revisionDueAt' => self::date($submission->revision_due_at),
+            'resubmittedAt' => self::date($submission->resubmitted_at),
+            'images' => $this->images($submission),
             'canReview' => $submission->status === SubmissionStatus::Pending,
+            'canRevise' => $submission->status === SubmissionStatus::Pending && $submission->revision_count < 1,
         ];
+    }
+
+    /**
+     * Links to the submission's screenshots. The route itself checks who
+     * may open them.
+     *
+     * @return list<array{id: string, url: string}>
+     */
+    private function images(CampaignSubmission $submission): array
+    {
+        return $submission->images
+            ->map(fn (CampaignSubmissionImage $image): array => ['id' => $image->id, 'url' => route('proof-images.show', $image->id, false)])
+            ->values()
+            ->all();
     }
 
     /**

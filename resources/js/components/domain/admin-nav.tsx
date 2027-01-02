@@ -1,6 +1,8 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
     Banknote,
+    BellRing,
+    Download,
     FileBarChart,
     Gavel,
     Gift,
@@ -38,6 +40,8 @@ const adminNavItems: NavItem[] = [
     { label: 'Support', href: '/admin/support', icon: LifeBuoy, requiredPermission: 'support.view' },
     { label: 'Providers', href: '/admin/providers', icon: Plug, requiredPermission: 'settings.manage', implemented: false },
     { label: 'Reports', href: '/admin/reports', icon: FileBarChart, requiredPermission: 'audit.view', implemented: false },
+    { label: 'Exports', href: '/admin/exports', icon: Download, requiredPermission: 'admin.overview.view' },
+    { label: 'Notices', href: '/admin/notices', icon: BellRing, requiredPermission: 'settings.manage' },
     { label: 'Settings', href: '/admin/settings', icon: Settings, requiredPermission: 'settings.manage' },
     { label: 'Audit', href: '/admin/audit', icon: ScrollText, requiredPermission: 'audit.view' },
 ];

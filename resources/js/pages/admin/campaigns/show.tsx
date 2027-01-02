@@ -6,7 +6,7 @@ import { StatusPill } from '@/components/domain/status-pill';
 import { Button } from '@/components/ui/button';
 import AdminLayout from '@/layouts/admin-layout';
 import { formatDate, formatMoney } from '@/lib/format';
-import type { CampaignDetail, MoneyAmount } from '@/types/campaigns';
+import type { AdvertiserReviewRecord, CampaignDetail, MoneyAmount } from '@/types/campaigns';
 
 interface AdminCampaignShowProps {
     campaign: CampaignDetail & { advertiser: { name: string; email: string } };
@@ -14,9 +14,17 @@ interface AdminCampaignShowProps {
     balanceCoversBudget: boolean;
     canReview: boolean;
     isOwnCampaign: boolean;
+    advertiserRecord?: AdvertiserReviewRecord;
 }
 
-export default function AdminCampaignShow({ campaign, advertiserBalance, balanceCoversBudget, canReview, isOwnCampaign }: AdminCampaignShowProps) {
+export default function AdminCampaignShow({
+    campaign,
+    advertiserBalance,
+    balanceCoversBudget,
+    canReview,
+    isOwnCampaign,
+    advertiserRecord,
+}: AdminCampaignShowProps) {
     const [returning, setReturning] = useState(false);
     const [reason, setReason] = useState('');
     const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
@@ -105,6 +113,14 @@ export default function AdminCampaignShow({ campaign, advertiserBalance, balance
                         <dd className="text-body font-medium text-neutral-900">{formatMoney(campaign.budget)}</dd>
                     </div>
                     <div>
+                        <dt className="text-caption text-neutral-500">Advertiser approves</dt>
+                        <dd className="text-body text-neutral-900">
+                            {advertiserRecord?.approvalRate != null
+                                ? `${advertiserRecord.approvalRate}% of ${advertiserRecord.approved + advertiserRecord.rejected} reviewed`
+                                : 'Nothing reviewed yet'}
+                        </dd>
+                    </div>
+                    <div>
                         <dt className="text-caption text-neutral-500">Advertiser balance</dt>
                         <dd className={balanceCoversBudget ? 'text-body text-neutral-900' : 'text-body text-danger-text'}>
                             {formatMoney(advertiserBalance)}
@@ -121,6 +137,14 @@ export default function AdminCampaignShow({ campaign, advertiserBalance, balance
                         <dt className="text-caption text-neutral-500">Countries</dt>
                         <dd className="text-body-sm text-neutral-900">
                             {campaign.countries.length === 0 ? 'All open countries' : campaign.countries.map((c) => c.code).join(', ')}
+                        </dd>
+                    </div>
+                    <div>
+                        <dt className="text-caption text-neutral-500">Who can do it</dt>
+                        <dd className="text-body-sm text-neutral-900">
+                            {campaign.workerAudienceLabel}
+                            {campaign.minWorkerLevel > 0 ? `, level ${campaign.minWorkerLevel} and up` : ''}
+                            {campaign.dailyLimit ? `, at most ${campaign.dailyLimit} a day` : ''}
                         </dd>
                     </div>
                 </dl>

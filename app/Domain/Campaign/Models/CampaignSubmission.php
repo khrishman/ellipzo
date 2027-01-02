@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -23,6 +24,13 @@ use Illuminate\Support\Carbon;
  * @property SubmissionStatus $status
  * @property string $proof_text
  * @property string|null $proof_url
+ * @property Carbon|null $review_due_at
+ * @property int $revision_count
+ * @property string|null $revision_note
+ * @property Carbon|null $revision_requested_at
+ * @property Carbon|null $revision_due_at
+ * @property Carbon|null $resubmitted_at
+ * @property bool $auto_approved
  * @property int $reward_atomic
  * @property int $worker_amount_atomic
  * @property int $platform_fee_atomic
@@ -45,6 +53,12 @@ class CampaignSubmission extends Model
             'worker_amount_atomic' => 'integer',
             'platform_fee_atomic' => 'integer',
             'reviewed_at' => 'datetime',
+            'review_due_at' => 'datetime',
+            'revision_count' => 'integer',
+            'revision_requested_at' => 'datetime',
+            'revision_due_at' => 'datetime',
+            'resubmitted_at' => 'datetime',
+            'auto_approved' => 'boolean',
             'available_at' => 'datetime',
             'matured_at' => 'datetime',
         ];
@@ -58,6 +72,12 @@ class CampaignSubmission extends Model
     public function worker(): BelongsTo
     {
         return $this->belongsTo(User::class, 'worker_id');
+    }
+
+    /** Screenshot proof, in the order the worker added it. */
+    public function images(): HasMany
+    {
+        return $this->hasMany(CampaignSubmissionImage::class, 'submission_id')->orderBy('position');
     }
 
     public function reviewer(): BelongsTo

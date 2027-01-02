@@ -16,8 +16,8 @@ export default function Welcome({ laravelVersion, phpVersion }: WelcomeProps) {
             <div className="mx-auto flex max-w-[1200px] flex-col items-center gap-6 px-4 py-16 text-center sm:px-6 lg:px-8">
                 <h1 className="text-display text-neutral-900">Complete real work. Earn real rewards.</h1>
                 <p className="text-body-lg max-w-2xl text-neutral-600">
-                    Ellipzo is a micro-earning and advertising platform. Eligible users complete legitimate tasks, surveys, and offerwall activities
-                    that pass review — and can fund their own advertising campaigns from the same account.
+                    Ellipzo is a micro-earning and advertising platform. Eligible users complete real tasks posted by advertisers and get paid for the
+                    ones that pass review, and can fund their own advertising campaigns from the same account.
                 </p>
                 <p className="text-body-sm text-neutral-500">Ellipzo is not an investment platform. Earnings require completed and approved work.</p>
                 <div className="mt-2 flex flex-col gap-3 sm:flex-row">

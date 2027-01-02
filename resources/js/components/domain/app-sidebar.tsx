@@ -5,9 +5,7 @@ import {
     CheckSquare,
     ChevronsUpDown,
     ClipboardList,
-    FileQuestion,
     FileText,
-    Gift,
     LayoutDashboard,
     LifeBuoy,
     ListChecks,
@@ -17,6 +15,7 @@ import {
     Receipt,
     ShieldCheck,
     User,
+    UserCheck,
     Users,
     Wallet,
 } from 'lucide-react';
@@ -39,8 +38,6 @@ const sidebarGroups: NavGroup[] = [
         label: 'Earn',
         items: [
             { label: 'Tasks', href: '/tasks', icon: ClipboardList },
-            { label: 'Surveys', href: '/surveys', icon: FileQuestion },
-            { label: 'Offerwalls', href: '/offerwalls', icon: Gift },
             { label: 'Submissions', href: '/submissions', icon: CheckSquare },
         ],
     },
@@ -52,6 +49,7 @@ const sidebarGroups: NavGroup[] = [
             { label: 'My Campaigns', href: '/advertise/campaigns', icon: Megaphone },
             { label: 'Create Campaign', href: '/advertise/campaigns/create', icon: PlusCircle },
             { label: 'Review Submissions', href: '/advertise/reviews', icon: ListChecks },
+            { label: 'My Workers', href: '/advertise/workers', icon: UserCheck },
         ],
     },
     {
